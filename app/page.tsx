@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
 type Agent = {
   id: string;
@@ -130,19 +131,17 @@ const AGENTS: Agent[] = [
   },
 ];
 
-// دالة لتنظيف وتنسيق ردود الذكاء الاصطناعي من رموز ### و ** و ---
+// دالة تنظيف وتنسيق ردود الذكاء الاصطناعي من رموز ### و ** و ---
 function formatCleanResponse(rawText: string) {
   const lines = rawText.split("\n");
 
   return lines.map((line, index) => {
     const trimmed = line.trim();
 
-    // إخفاء الفواصل النصية --- أو ***
     if (trimmed === "---" || trimmed === "***" || trimmed === "___") {
       return <hr key={index} className="my-2 border-slate-700/70" />;
     }
 
-    // تحويل العناوين ### أو ## إلى عناوين بارزة نظيفة
     if (trimmed.startsWith("#")) {
       const cleanHeading = trimmed.replace(/^#+\s*/, "").replace(/\*\*/g, "");
       return (
@@ -152,13 +151,11 @@ function formatCleanResponse(rawText: string) {
       );
     }
 
-    // تحويل النقاط * أو - في بداية السطر إلى نقطة مرتبة
     const isBullet = /^[\*\-]\s+/.test(trimmed);
     const contentWithoutBullet = isBullet
       ? trimmed.replace(/^[\*\-]\s+/, "")
       : line;
 
-    // تحويل النص المحاط بـ **نص** إلى خط عريض نظيف بدون النجمات
     const parts = contentWithoutBullet.split(/(\*\*.*?\*\*)/g);
     const renderedParts = parts.map((part, i) => {
       if (part.startsWith("**") && part.endsWith("**")) {
@@ -189,6 +186,8 @@ function formatCleanResponse(rawText: string) {
 }
 
 export default function Home() {
+  const { isSignedIn, user, isLoaded } = useUser();
+
   const [selectedAgent, setSelectedAgent] = useState<Agent>(AGENTS[0]);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<
@@ -196,18 +195,26 @@ export default function Home() {
   >([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  // حالة الباقة المجانية وPRO
   const [usedMessages, setUsedMessages] = useState<number>(0);
-  const [isProUser, setIsProUser] = useState<boolean>(false);
+  const [demoProOverride, setDemoProOverride] = useState<boolean>(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
   const [upgradeReason, setUpgradeReason] = useState<"agent" | "limit">("agent");
 
+  // قراءة حالة الاشتراك من حساب Clerk السحابي (يعمل على كل الأجهزة) أو التفعيل التجريبي
+  const isProUser = Boolean(user?.publicMetadata?.isPro) || demoProOverride;
+
+  // ربط عداد الرسائل بمعرف المستخدم حتى لا يضيع عند تبديل الجلسة
+  const storageKey = user?.id
+    ? `nexora_used_${user.id}`
+    : "nexora_used_guest";
+
   useEffect(() => {
-    const savedCount = localStorage.getItem("nexora_used_count");
-    const savedPro = localStorage.getItem("nexora_is_pro");
-    if (savedCount) setUsedMessages(Number(savedCount));
-    if (savedPro === "true") setIsProUser(true);
-  }, []);
+    if (!isLoaded) return;
+    const savedCount = localStorage.getItem(storageKey);
+    const savedDemoPro = localStorage.getItem(`nexora_demo_pro_${user?.id || "guest"}`);
+    setUsedMessages(savedCount ? Number(savedCount) : 0);
+    setDemoProOverride(savedDemoPro === "true");
+  }, [isLoaded, storageKey, user?.id]);
 
   const handleSelectAgent = (agent: Agent) => {
     if (agent.isPro && !isProUser) {
@@ -219,9 +226,8 @@ export default function Home() {
   };
 
   const handleActivateProDemo = () => {
-    // تفعيل تجريبي فوري لحين ربط بوابة الدفع Lemon Squeezy
-    setIsProUser(true);
-    localStorage.setItem("nexora_is_pro", "true");
+    setDemoProOverride(true);
+    localStorage.setItem(`nexora_demo_pro_${user?.id || "guest"}`, "true");
     setShowUpgradeModal(false);
   };
 
@@ -229,7 +235,6 @@ export default function Home() {
     const promptText = (customText ?? input).trim();
     if (!promptText || isLoading) return;
 
-    // التحقق من حد الـ 5 رسائل للمستخدم المجاني
     if (!isProUser && usedMessages >= FREE_LIMIT) {
       setUpgradeReason("limit");
       setShowUpgradeModal(true);
@@ -243,11 +248,10 @@ export default function Home() {
     setInput("");
     setIsLoading(true);
 
-    // خصم رسالة من الرصيد المجاني
     if (!isProUser) {
       const nextCount = usedMessages + 1;
       setUsedMessages(nextCount);
-      localStorage.setItem("nexora_used_count", String(nextCount));
+      localStorage.setItem(storageKey, String(nextCount));
     }
 
     try {
@@ -306,7 +310,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {isProUser ? (
               <span className="text-xs bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-bold">
                 👑 عضوية PRO مفعّلة (بلا حدود)
@@ -329,6 +333,26 @@ export default function Home() {
                   ترقية إلى PRO 👑
                 </button>
               </>
+            )}
+
+            {/* أزرار تسجيل الدخول وحساب المستخدم عبر Clerk */}
+            {isLoaded && (
+              <div>
+                {isSignedIn ? (
+                  <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-full">
+                    <span className="text-xs text-slate-300 hidden sm:inline">
+                      {user?.firstName || "حسابي"}
+                    </span>
+                    <UserButton/>
+                  </div>
+                ) : (
+                  <SignInButton mode="modal">
+                    <button className="text-xs bg-white hover:bg-slate-200 text-slate-950 font-bold px-4 py-2 rounded-full transition-colors cursor-pointer">
+                      دخول عبر Google
+                    </button>
+                  </SignInButton>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -549,18 +573,26 @@ export default function Home() {
               <ul className="text-xs text-slate-300 space-y-2">
                 <li>✅ فتح جميع الوكلاء الـ 8 المتخصصين فوراً</li>
                 <li>✅ عدد رسائل غير محدود يومياً</li>
-                <li>✅ أولوية وسرعة استجابة فائقة</li>
+                <li>✅ حفظ اشتراكك على جميع أجهزتك عبر حساب Google</li>
                 <li>✅ إلغاء الاشتراك في أي وقت بنقرة واحدة</li>
               </ul>
             </div>
 
             <div className="space-y-2">
-              <button
-                onClick={handleActivateProDemo}
-                className="w-full bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
-              >
-                اشترك الآن وافتح PRO (تفعيل تجريبي)
-              </button>
+              {!isSignedIn ? (
+                <SignInButton mode="modal">
+                  <button className="w-full bg-white hover:bg-slate-200 text-slate-950 font-extrabold py-3 rounded-xl text-sm transition-all cursor-pointer">
+                    سجّل الدخول عبر Google أولاً للمتابعة
+                  </button>
+                </SignInButton>
+              ) : (
+                <button
+                  onClick={handleActivateProDemo}
+                  className="w-full bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  اشترك الآن وافتح PRO لحسابك ({user?.primaryEmailAddress?.emailAddress})
+                </button>
+              )}
               <p className="text-[11px] text-center text-slate-500">
                 سيتم ربط هذا الزر ببوابة الدفع (Lemon Squeezy) في الخطوة القادمة
               </p>
