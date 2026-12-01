@@ -11,6 +11,8 @@ const AGENT_INSTRUCTIONS: Record<string, string> = {
   problems: "أنت خبير حل مشكلات تقنية ومنزلية ويومية تشخص المشكلة وتقدم خطوات حل واضحة ومرتبة.",
 };
 
+const MODELS = ["gemini-2.5-flash-lite", "gemini-3.8-flash"];
+
 export async function POST(req: Request) {
   try {
     const { message, agentId } = await req.json();
@@ -26,35 +28,39 @@ export async function POST(req: Request) {
     const systemPrompt =
       AGENT_INSTRUCTIONS[agentId] || "أنت مساعد شخصي ذكي ومفيد تجيب بالعربية بوضوح واحترافية.";
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [{ text: `${systemPrompt}\n\nطلب المستخدم:\n${message}` }],
-            },
-          ],
-        }),
+    let lastError = "";
+
+    for (const model of MODELS) {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [{ text: `${systemPrompt}\n\nطلب المستخدم:\n${message}` }],
+              },
+            ],
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.ok) {
+        const reply =
+          data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+          "عذراً، لم أتمكن من توليد رد حالياً. حاول مرة أخرى.";
+        return NextResponse.json({ reply });
       }
-    );
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errorDetail = data?.error?.message || JSON.stringify(data);
-      return NextResponse.json({
-        reply: `⚠️ خطأ من Google API (${response.status}):\n${errorDetail}`,
-      });
+      lastError = data?.error?.message || `HTTP ${response.status}`;
     }
 
-    const reply =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-      "عذراً، لم أتمكن من توليد رد حالياً. حاول مرة أخرى.";
-
-    return NextResponse.json({ reply });
+    return NextResponse.json({
+      reply: `⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.\n(${lastError})`,
+    });
   } catch (err) {
     return NextResponse.json(
       { reply: `⚠️ خطأ في السيرفر: ${err instanceof Error ? err.message : "غير معروف"}` },
