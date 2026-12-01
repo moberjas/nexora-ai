@@ -138,18 +138,36 @@ export default function Home() {
     setInput("");
     setIsLoading(true);
 
-    // محاكاة استجابة الوكيل لحين ربط الـ API الحقيقي في الخطوة القادمة
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: promptText,
+          agentId: selectedAgent.id,
+        }),
+      });
+      const data = await res.json();
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
           agentTitle: selectedAgent.title,
-          text: `تم استلام طلبك في مسار (${selectedAgent.title}):\n"${promptText}"\n\n✅ الواجهة جاهزة وتعمل بنجاح! في الخطوة القادمة سنربط هذا الوكيل بمفتاح الذكاء الاصطناعي (API) ليقوم بتنفيذ المهمة وإعطائك النتيجة الكاملة فوراً.`,
+          text: data.reply,
         },
       ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          agentTitle: selectedAgent.title,
+          text: "تعذر الاتصال بالخادم، تأكد من الإنترنت وحاول مجدداً.",
+        },
+      ]);
+    } finally {
       setIsLoading(false);
-    }, 600);
+    }
   };
 
   return (
