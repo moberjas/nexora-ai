@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 type Agent = {
   id: string;
@@ -10,7 +10,10 @@ type Agent = {
   placeholder: string;
   quickPrompts: string[];
   color: string;
+  isPro?: boolean;
 };
+
+const FREE_LIMIT = 5;
 
 const AGENTS: Agent[] = [
   {
@@ -25,32 +28,7 @@ const AGENTS: Agent[] = [
       "اكتب رسالة اعتذار لعميل بأسلوب لبق",
     ],
     color: "from-blue-500/20 to-cyan-500/20 border-blue-500/30",
-  },
-  {
-    id: "time",
-    title: "تنظيم الوقت والمهام",
-    subtitle: "جدولة يومك، ترتيب الأولويات، وتقسيم المشاريع",
-    icon: "⏱️",
-    placeholder: "احكيلي شو عندك مهام اليوم أو الأسبوع وكم ساعة فاضي...",
-    quickPrompts: [
-      "رتب لي جدول يومي يجمع بين الشغل والرياضة",
-      "قسّم لي مشروع كبير لمهام صغيرة لمدة أسبوع",
-      "كيف أرتب أولوياتي إذا عندي 5 مهام مستعجلة؟",
-    ],
-    color: "from-purple-500/20 to-indigo-500/20 border-purple-500/30",
-  },
-  {
-    id: "budget",
-    title: "المصاريف والميزانية",
-    subtitle: "تخطيط الراتب، خطط ادخار، وضبط المصاريف الشهرية",
-    icon: "💰",
-    placeholder: "اكتب دخلك الشهري والتزاماتك الأساسية عشان نقسمها...",
-    quickPrompts: [
-      "قسّم لي راتب 700 دينار بقاعدة 50/30/20",
-      "اعطيني خطة توفير 20% من دخلي بدون ضغط",
-      "كيف أسيطر على مصاريف المطاعم والطلبات؟",
-    ],
-    color: "from-emerald-500/20 to-teal-500/20 border-emerald-500/30",
+    isPro: false,
   },
   {
     id: "study",
@@ -64,6 +42,7 @@ const AGENTS: Agent[] = [
       "لخّص لي هذه الفقرة في 5 نقاط رئيسية",
     ],
     color: "from-amber-500/20 to-orange-500/20 border-amber-500/30",
+    isPro: false,
   },
   {
     id: "cooking",
@@ -77,32 +56,7 @@ const AGENTS: Agent[] = [
       "بدي وصفة عشاء خفيفة وسريعة بأقل من 15 دقيقة",
     ],
     color: "from-rose-500/20 to-red-500/20 border-rose-500/30",
-  },
-  {
-    id: "social",
-    title: "محتوى السوشال ميديا",
-    subtitle: "أفكار ريلز، سكريبتات يوتيوب، وكابشن يجيب تفاعل",
-    icon: "📱",
-    placeholder: "شو مجال صفحتك أو فكرة الفيديو اللي بدك تنشره؟",
-    quickPrompts: [
-      "اكتب لي سكريبت فيديو قصير (60 ثانية) عن التقنية",
-      "اعطيني 10 أفكار محتوى تزيد التفاعل والمتابعين",
-      "اكتب كابشن جذاب مع هاشتاقات لمنشور جديد",
-    ],
-    color: "from-pink-500/20 to-fuchsia-500/20 border-pink-500/30",
-  },
-  {
-    id: "travel",
-    title: "السفر والمشتريات",
-    subtitle: "برامج سياحية، قوائم تجهيز الشنطة، ومقارنة المشتريات",
-    icon: "✈️",
-    placeholder: "وين وجهتك وكم يوم رحلتك، أو شو الغرض اللي ناوي تشتريه؟",
-    quickPrompts: [
-      "اعمل لي برنامج سياحي اقتصادي لـ 5 أيام",
-      "قائمة الأغراض الضرورية قبل السفر عشان ما أنسى شي",
-      "شو أهم المواصفات اللي أفحصها قبل شراء لابتوب؟",
-    ],
-    color: "from-sky-500/20 to-blue-500/20 border-sky-500/30",
+    isPro: false,
   },
   {
     id: "problems",
@@ -116,8 +70,123 @@ const AGENTS: Agent[] = [
       "كيف أنظم ملفات الكمبيوتر وأسرّع أداء الويندوز؟",
     ],
     color: "from-slate-500/20 to-zinc-500/20 border-slate-500/30",
+    isPro: false,
+  },
+  {
+    id: "budget",
+    title: "المصاريف والميزانية",
+    subtitle: "تخطيط الراتب، خطط ادخار، وضبط المصاريف الشهرية",
+    icon: "💰",
+    placeholder: "اكتب دخلك الشهري والتزاماتك الأساسية عشان نقسمها...",
+    quickPrompts: [
+      "قسّم لي راتب 700 دينار بقاعدة 50/30/20",
+      "اعطيني خطة توفير 20% من دخلي بدون ضغط",
+      "كيف أسيطر على مصاريف المطاعم والطلبات؟",
+    ],
+    color: "from-emerald-500/20 to-teal-500/20 border-emerald-500/30",
+    isPro: true,
+  },
+  {
+    id: "social",
+    title: "محتوى السوشال ميديا",
+    subtitle: "أفكار ريلز، سكريبتات يوتيوب، وكابشن يجيب تفاعل",
+    icon: "📱",
+    placeholder: "شو مجال صفحتك أو فكرة الفيديو اللي بدك تنشره؟",
+    quickPrompts: [
+      "اكتب لي سكريبت فيديو قصير (60 ثانية) عن التقنية",
+      "اعطيني 10 أفكار محتوى تزيد التفاعل والمتابعين",
+      "اكتب كابشن جذاب مع هاشتاقات لمنشور جديد",
+    ],
+    color: "from-pink-500/20 to-fuchsia-500/20 border-pink-500/30",
+    isPro: true,
+  },
+  {
+    id: "time",
+    title: "تنظيم الوقت والمهام",
+    subtitle: "جدولة يومك، ترتيب الأولويات، وتقسيم المشاريع",
+    icon: "⏱️",
+    placeholder: "احكيلي شو عندك مهام اليوم أو الأسبوع وكم ساعة فاضي...",
+    quickPrompts: [
+      "رتب لي جدول يومي يجمع بين الشغل والرياضة",
+      "قسّم لي مشروع كبير لمهام صغيرة لمدة أسبوع",
+      "كيف أرتب أولوياتي إذا عندي 5 مهام مستعجلة؟",
+    ],
+    color: "from-purple-500/20 to-indigo-500/20 border-purple-500/30",
+    isPro: true,
+  },
+  {
+    id: "travel",
+    title: "السفر والمشتريات",
+    subtitle: "برامج سياحية، قوائم تجهيز الشنطة، ومقارنة المشتريات",
+    icon: "✈️",
+    placeholder: "وين وجهتك وكم يوم رحلتك، أو شو الغرض اللي ناوي تشتريه؟",
+    quickPrompts: [
+      "اعمل لي برنامج سياحي اقتصادي لـ 5 أيام",
+      "قائمة الأغراض الضرورية قبل السفر عشان ما أنسى شي",
+      "شو أهم المواصفات اللي أفحصها قبل شراء لابتوب؟",
+    ],
+    color: "from-sky-500/20 to-blue-500/20 border-sky-500/30",
+    isPro: true,
   },
 ];
+
+// دالة لتنظيف وتنسيق ردود الذكاء الاصطناعي من رموز ### و ** و ---
+function formatCleanResponse(rawText: string) {
+  const lines = rawText.split("\n");
+
+  return lines.map((line, index) => {
+    const trimmed = line.trim();
+
+    // إخفاء الفواصل النصية --- أو ***
+    if (trimmed === "---" || trimmed === "***" || trimmed === "___") {
+      return <hr key={index} className="my-2 border-slate-700/70" />;
+    }
+
+    // تحويل العناوين ### أو ## إلى عناوين بارزة نظيفة
+    if (trimmed.startsWith("#")) {
+      const cleanHeading = trimmed.replace(/^#+\s*/, "").replace(/\*\*/g, "");
+      return (
+        <div key={index} className="font-bold text-cyan-300 text-base mt-2 mb-1">
+          {cleanHeading}
+        </div>
+      );
+    }
+
+    // تحويل النقاط * أو - في بداية السطر إلى نقطة مرتبة
+    const isBullet = /^[\*\-]\s+/.test(trimmed);
+    const contentWithoutBullet = isBullet
+      ? trimmed.replace(/^[\*\-]\s+/, "")
+      : line;
+
+    // تحويل النص المحاط بـ **نص** إلى خط عريض نظيف بدون النجمات
+    const parts = contentWithoutBullet.split(/(\*\*.*?\*\*)/g);
+    const renderedParts = parts.map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={i} className="font-bold text-white">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <span key={i}>{part.replace(/\*/g, "")}</span>;
+    });
+
+    if (isBullet) {
+      return (
+        <div key={index} className="flex items-start gap-2 pr-1">
+          <span className="text-cyan-400 mt-0.5">•</span>
+          <span>{renderedParts}</span>
+        </div>
+      );
+    }
+
+    if (!trimmed) {
+      return <div key={index} className="h-2" />;
+    }
+
+    return <div key={index}>{renderedParts}</div>;
+  });
+}
 
 export default function Home() {
   const [selectedAgent, setSelectedAgent] = useState<Agent>(AGENTS[0]);
@@ -127,9 +196,45 @@ export default function Home() {
   >([]);
   const [isLoading, setIsLoading] = useState(false);
 
+  // حالة الباقة المجانية وPRO
+  const [usedMessages, setUsedMessages] = useState<number>(0);
+  const [isProUser, setIsProUser] = useState<boolean>(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
+  const [upgradeReason, setUpgradeReason] = useState<"agent" | "limit">("agent");
+
+  useEffect(() => {
+    const savedCount = localStorage.getItem("nexora_used_count");
+    const savedPro = localStorage.getItem("nexora_is_pro");
+    if (savedCount) setUsedMessages(Number(savedCount));
+    if (savedPro === "true") setIsProUser(true);
+  }, []);
+
+  const handleSelectAgent = (agent: Agent) => {
+    if (agent.isPro && !isProUser) {
+      setUpgradeReason("agent");
+      setShowUpgradeModal(true);
+      return;
+    }
+    setSelectedAgent(agent);
+  };
+
+  const handleActivateProDemo = () => {
+    // تفعيل تجريبي فوري لحين ربط بوابة الدفع Lemon Squeezy
+    setIsProUser(true);
+    localStorage.setItem("nexora_is_pro", "true");
+    setShowUpgradeModal(false);
+  };
+
   const handleSend = async (customText?: string) => {
     const promptText = (customText ?? input).trim();
     if (!promptText || isLoading) return;
+
+    // التحقق من حد الـ 5 رسائل للمستخدم المجاني
+    if (!isProUser && usedMessages >= FREE_LIMIT) {
+      setUpgradeReason("limit");
+      setShowUpgradeModal(true);
+      return;
+    }
 
     setMessages((prev) => [
       ...prev,
@@ -137,6 +242,13 @@ export default function Home() {
     ]);
     setInput("");
     setIsLoading(true);
+
+    // خصم رسالة من الرصيد المجاني
+    if (!isProUser) {
+      const nextCount = usedMessages + 1;
+      setUsedMessages(nextCount);
+      localStorage.setItem("nexora_used_count", String(nextCount));
+    }
 
     try {
       const res = await fetch("/api/chat", {
@@ -170,6 +282,8 @@ export default function Home() {
     }
   };
 
+  const remainingFree = Math.max(0, FREE_LIMIT - usedMessages);
+
   return (
     <div
       dir="rtl"
@@ -177,7 +291,7 @@ export default function Home() {
     >
       {/* الشريط العلوي */}
       <header className="border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-lg shadow-lg shadow-cyan-500/20">
               N
@@ -192,9 +306,31 @@ export default function Home() {
             </div>
           </div>
 
-          <span className="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 rounded-full">
-            ● 8 وكلاء جاهزين للعمل
-          </span>
+          <div className="flex items-center gap-2.5">
+            {isProUser ? (
+              <span className="text-xs bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-bold">
+                👑 عضوية PRO مفعّلة (بلا حدود)
+              </span>
+            ) : (
+              <>
+                <span className="text-xs bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-full">
+                  الرصيد المجاني:{" "}
+                  <strong className="text-cyan-400">
+                    {remainingFree} / {FREE_LIMIT}
+                  </strong>
+                </span>
+                <button
+                  onClick={() => {
+                    setUpgradeReason("agent");
+                    setShowUpgradeModal(true);
+                  }}
+                  className="text-xs bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold px-3.5 py-1.5 rounded-full shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  ترقية إلى PRO 👑
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -218,21 +354,32 @@ export default function Home() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {AGENTS.map((agent) => {
               const isSelected = selectedAgent.id === agent.id;
+              const isLocked = agent.isPro && !isProUser;
               return (
                 <button
                   key={agent.id}
-                  onClick={() => setSelectedAgent(agent)}
-                  className={`text-right p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between gap-2 ${
+                  onClick={() => handleSelectAgent(agent)}
+                  className={`text-right p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between gap-2 relative cursor-pointer ${
                     isSelected
                       ? `bg-gradient-to-br ${agent.color} ring-2 ring-cyan-400/60 scale-[1.01]`
+                      : isLocked
+                      ? "bg-slate-900/40 border-slate-800/80 hover:border-amber-500/40"
                       : "bg-slate-900/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900"
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-2xl">{agent.icon}</span>
-                    {isSelected && (
+                    {isLocked ? (
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold px-2 py-0.5 rounded-full">
+                        🔒 PRO
+                      </span>
+                    ) : isSelected ? (
                       <span className="text-[10px] bg-cyan-500 text-slate-950 font-bold px-2 py-0.5 rounded-full">
                         نشط
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-emerald-400/80 font-medium">
+                        مجاني
                       </span>
                     )}
                   </div>
@@ -268,7 +415,7 @@ export default function Home() {
             {messages.length > 0 && (
               <button
                 onClick={() => setMessages([])}
-                className="text-xs text-slate-400 hover:text-rose-400 transition-colors"
+                className="text-xs text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
               >
                 مسح المحادثة
               </button>
@@ -285,7 +432,7 @@ export default function Home() {
                 <button
                   key={idx}
                   onClick={() => handleSend(prompt)}
-                  className="text-xs bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 px-3 py-2 rounded-xl transition-colors text-right"
+                  className="text-xs bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 px-3 py-2 rounded-xl transition-colors text-right cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -294,7 +441,7 @@ export default function Home() {
           </div>
 
           {/* سجل الرسائل */}
-          <div className="min-h-[220px] max-h-[400px] overflow-y-auto space-y-3 p-3 bg-[#090d16]/70 rounded-2xl border border-slate-800/80">
+          <div className="min-h-[220px] max-h-[420px] overflow-y-auto space-y-3 p-3 bg-[#090d16]/70 rounded-2xl border border-slate-800/80">
             {messages.length === 0 ? (
               <div className="h-[190px] flex flex-col items-center justify-center text-center text-slate-500 text-sm px-4">
                 <p>
@@ -309,20 +456,22 @@ export default function Home() {
               messages.map((msg, i) => (
                 <div
                   key={i}
-                  className={`flex flex-col max-w-[85%] rounded-2xl p-3.5 text-sm whitespace-pre-line leading-relaxed ${
+                  className={`flex flex-col max-w-[88%] rounded-2xl p-4 text-sm leading-relaxed ${
                     msg.role === "user"
-                      ? "bg-cyan-600 text-white self-start mr-auto"
-                      : "bg-slate-800 text-slate-100 border border-slate-700 self-end ml-auto"
+                      ? "bg-cyan-600 text-white self-start mr-auto whitespace-pre-line"
+                      : "bg-slate-800/95 text-slate-100 border border-slate-700 self-end ml-auto space-y-1"
                   }`}
                 >
                   {msg.agentTitle && (
-                    <span className="text-[10px] opacity-75 mb-1 font-semibold">
+                    <span className="text-[10px] opacity-75 mb-1.5 font-semibold block">
                       {msg.role === "user"
                         ? `أنت • ${msg.agentTitle}`
                         : `Nexora • ${msg.agentTitle}`}
                     </span>
                   )}
-                  {msg.text}
+                  {msg.role === "assistant"
+                    ? formatCleanResponse(msg.text)
+                    : msg.text}
                 </div>
               ))
             )}
@@ -358,6 +507,67 @@ export default function Home() {
           </form>
         </section>
       </main>
+
+      {/* نافذة الترقية إلى PRO (Paywall Modal) */}
+      {showUpgradeModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl relative">
+            <button
+              onClick={() => setShowUpgradeModal(false)}
+              className="absolute top-4 left-4 text-slate-400 hover:text-white text-sm cursor-pointer"
+            >
+              ✕
+            </button>
+
+            <div className="text-center space-y-2">
+              <span className="inline-block text-3xl">👑</span>
+              <h3 className="text-xl font-extrabold text-white">
+                {upgradeReason === "limit"
+                  ? "انتهى رصيدك المجاني اليومي!"
+                  : "افتح جميع الوكلاء المتخصصين مع PRO"}
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {upgradeReason === "limit"
+                  ? "لقد استهلكت 5 رسائل مجانية. اشترك في باقة PRO للحصول على رسائل غير محدودة وفتح جميع وكلاء الذكاء الاصطناعي."
+                  : "هذا الوكيل مخصص لمشتركي باقة Nexora PRO. قم بالترقية الآن للاستفادة من جميع أدوات التخطيط المالي والسوشال ميديا والسفر."}
+              </p>
+            </div>
+
+            <div className="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+              <div className="flex items-baseline justify-between">
+                <span className="font-bold text-amber-300 text-sm">
+                  باقة Nexora PRO الشهرية
+                </span>
+                <div>
+                  <span className="text-2xl font-extrabold text-white">
+                    $9.99
+                  </span>
+                  <span className="text-xs text-slate-400"> / شهرياً</span>
+                </div>
+              </div>
+
+              <ul className="text-xs text-slate-300 space-y-2">
+                <li>✅ فتح جميع الوكلاء الـ 8 المتخصصين فوراً</li>
+                <li>✅ عدد رسائل غير محدود يومياً</li>
+                <li>✅ أولوية وسرعة استجابة فائقة</li>
+                <li>✅ إلغاء الاشتراك في أي وقت بنقرة واحدة</li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                onClick={handleActivateProDemo}
+                className="w-full bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+              >
+                اشترك الآن وافتح PRO (تفعيل تجريبي)
+              </button>
+              <p className="text-[11px] text-center text-slate-500">
+                سيتم ربط هذا الزر ببوابة الدفع (Lemon Squeezy) في الخطوة القادمة
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
