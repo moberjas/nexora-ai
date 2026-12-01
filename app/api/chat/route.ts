@@ -14,11 +14,11 @@ const AGENT_INSTRUCTIONS: Record<string, string> = {
 export async function POST(req: Request) {
   try {
     const { message, agentId } = await req.json();
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
 
     if (!apiKey) {
       return NextResponse.json(
-        { reply: "⚠️ مفتاح GEMINI_API_KEY غير مضاف في إعدادات السيرفر بعد." },
+        { reply: "⚠️ مفتاح GEMINI_API_KEY غير مضاف في إعدادات Vercel." },
         { status: 500 }
       );
     }
@@ -42,14 +42,22 @@ export async function POST(req: Request) {
     );
 
     const data = await response.json();
+
+    if (!response.ok) {
+      const errorDetail = data?.error?.message || JSON.stringify(data);
+      return NextResponse.json({
+        reply: `⚠️ خطأ من Google API (${response.status}):\n${errorDetail}`,
+      });
+    }
+
     const reply =
       data?.candidates?.[0]?.content?.parts?.[0]?.text ||
       "عذراً، لم أتمكن من توليد رد حالياً. حاول مرة أخرى.";
 
     return NextResponse.json({ reply });
-  } catch {
+  } catch (err) {
     return NextResponse.json(
-      { reply: "حدث خطأ في الاتصال بالخادم، يرجى المحاولة لاحقاً." },
+      { reply: `⚠️ خطأ في السيرفر: ${err instanceof Error ? err.message : "غير معروف"}` },
       { status: 500 }
     );
   }
