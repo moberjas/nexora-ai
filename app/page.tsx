@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
+const POLAR_CHECKOUT_URL =
+  "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_MRU57ft8On70QdIfdMDV8jS2oYaNlTPBHfl8O2F5O1t/redirect";
+
 type Agent = {
   id: string;
   title: string;
@@ -131,7 +134,6 @@ const AGENTS: Agent[] = [
   },
 ];
 
-// دالة تنظيف وتنسيق ردود الذكاء الاصطناعي من رموز ### و ** و ---
 function formatCleanResponse(rawText: string) {
   const lines = rawText.split("\n");
 
@@ -196,14 +198,11 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
 
   const [usedMessages, setUsedMessages] = useState<number>(0);
-  const [demoProOverride, setDemoProOverride] = useState<boolean>(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
   const [upgradeReason, setUpgradeReason] = useState<"agent" | "limit">("agent");
 
-  // قراءة حالة الاشتراك من حساب Clerk السحابي (يعمل على كل الأجهزة) أو التفعيل التجريبي
-  const isProUser = Boolean(user?.publicMetadata?.isPro) || demoProOverride;
+  const isProUser = Boolean(user?.publicMetadata?.isPro);
 
-  // ربط عداد الرسائل بمعرف المستخدم حتى لا يضيع عند تبديل الجلسة
   const storageKey = user?.id
     ? `nexora_used_${user.id}`
     : "nexora_used_guest";
@@ -211,10 +210,8 @@ export default function Home() {
   useEffect(() => {
     if (!isLoaded) return;
     const savedCount = localStorage.getItem(storageKey);
-    const savedDemoPro = localStorage.getItem(`nexora_demo_pro_${user?.id || "guest"}`);
     setUsedMessages(savedCount ? Number(savedCount) : 0);
-    setDemoProOverride(savedDemoPro === "true");
-  }, [isLoaded, storageKey, user?.id]);
+  }, [isLoaded, storageKey]);
 
   const handleSelectAgent = (agent: Agent) => {
     if (agent.isPro && !isProUser) {
@@ -225,10 +222,20 @@ export default function Home() {
     setSelectedAgent(agent);
   };
 
-  const handleActivateProDemo = () => {
-    setDemoProOverride(true);
-    localStorage.setItem(`nexora_demo_pro_${user?.id || "guest"}`, "true");
-    setShowUpgradeModal(false);
+  const handlePolarCheckout = () => {
+    if (!user) return;
+    const url = new URL(POLAR_CHECKOUT_URL);
+    url.searchParams.set("reference_id", user.id);
+    if (user.primaryEmailAddress?.emailAddress) {
+      url.searchParams.set(
+        "customer_email",
+        user.primaryEmailAddress.emailAddress
+      );
+    }
+    if (user.fullName) {
+      url.searchParams.set("customer_name", user.fullName);
+    }
+    window.location.href = url.toString();
   };
 
   const handleSend = async (customText?: string) => {
@@ -263,15 +270,32 @@ export default function Home() {
           agentId: selectedAgent.id,
         }),
       });
-      const data = await res.json();
+
+      if (!res.body) throw new Error("No stream");
+
       setMessages((prev) => [
         ...prev,
-        {
-          role: "assistant",
-          agentTitle: selectedAgent.title,
-          text: data.reply,
-        },
+        { role: "assistant", agentTitle: selectedAgent.title, text: "" },
       ]);
+      setIsLoading(false);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        fullText += decoder.decode(value, { stream: true });
+        setMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...updated[updated.length - 1],
+            text: fullText,
+          };
+          return updated;
+        });
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -281,7 +305,6 @@ export default function Home() {
           text: "تعذر الاتصال بالخادم، تأكد من الإنترنت وحاول مجدداً.",
         },
       ]);
-    } finally {
       setIsLoading(false);
     }
   };
@@ -313,7 +336,7 @@ export default function Home() {
           <div className="flex items-center gap-3">
             {isProUser ? (
               <span className="text-xs bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-bold">
-                👑 عضوية PRO مفعّلة (بلا حدود)
+                👑 عضوية PRO مفعّلة
               </span>
             ) : (
               <>
@@ -335,7 +358,6 @@ export default function Home() {
               </>
             )}
 
-            {/* أزرار تسجيل الدخول وحساب المستخدم عبر Clerk */}
             {isLoaded && (
               <div>
                 {isSignedIn ? (
@@ -343,7 +365,7 @@ export default function Home() {
                     <span className="text-xs text-slate-300 hidden sm:inline">
                       {user?.firstName || "حسابي"}
                     </span>
-                    <UserButton/>
+                    <UserButton />
                   </div>
                 ) : (
                   <SignInButton mode="modal">
@@ -359,7 +381,6 @@ export default function Home() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-        {/* العنوان الترحيبي */}
         <section className="text-center space-y-3 max-w-2xl mx-auto">
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
             مساعد واحد لكل مهام حياتك،{" "}
@@ -373,7 +394,6 @@ export default function Home() {
           </p>
         </section>
 
-        {/* شبكة الوكلاء المتخصصين */}
         <section>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {AGENTS.map((agent) => {
@@ -421,9 +441,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* مساحة العمل والمحادثة مع الوكيل المختار */}
         <section className="bg-slate-900/70 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-5">
-          {/* رأس مساحة العمل */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
             <div className="flex items-center gap-3">
               <span className="text-3xl">{selectedAgent.icon}</span>
@@ -446,7 +464,6 @@ export default function Home() {
             )}
           </div>
 
-          {/* اقتراحات سريعة للوكيل */}
           <div className="space-y-2">
             <p className="text-xs text-slate-400 font-medium">
               جرّب أوامر سريعة جاهزة:
@@ -464,7 +481,6 @@ export default function Home() {
             </div>
           </div>
 
-          {/* سجل الرسائل */}
           <div className="min-h-[220px] max-h-[420px] overflow-y-auto space-y-3 p-3 bg-[#090d16]/70 rounded-2xl border border-slate-800/80">
             {messages.length === 0 ? (
               <div className="h-[190px] flex flex-col items-center justify-center text-center text-slate-500 text-sm px-4">
@@ -506,7 +522,6 @@ export default function Home() {
             )}
           </div>
 
-          {/* مربع الإدخال */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -532,7 +547,7 @@ export default function Home() {
         </section>
       </main>
 
-      {/* نافذة الترقية إلى PRO (Paywall Modal) */}
+      {/* نافذة الترقية إلى PRO */}
       {showUpgradeModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl relative">
@@ -552,19 +567,27 @@ export default function Home() {
               </h3>
               <p className="text-xs text-slate-400 leading-relaxed">
                 {upgradeReason === "limit"
-                  ? "لقد استهلكت 5 رسائل مجانية. اشترك في باقة PRO للحصول على رسائل غير محدودة وفتح جميع وكلاء الذكاء الاصطناعي."
+                  ? "لقد استهلكت 5 رسائل مجانية. اشترك في باقة PRO للحصول على استخدام مفتوح وفتح جميع وكلاء الذكاء الاصطناعي."
                   : "هذا الوكيل مخصص لمشتركي باقة Nexora PRO. قم بالترقية الآن للاستفادة من جميع أدوات التخطيط المالي والسوشال ميديا والسفر."}
               </p>
             </div>
 
             <div className="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-4 space-y-3">
               <div className="flex items-baseline justify-between">
-                <span className="font-bold text-amber-300 text-sm">
-                  باقة Nexora PRO الشهرية
-                </span>
                 <div>
+                  <span className="font-bold text-amber-300 text-sm block">
+                    باقة Nexora PRO الشهرية
+                  </span>
+                  <span className="text-[10px] text-emerald-400">
+                    عرض الإطلاق لفترة محدودة
+                  </span>
+                </div>
+                <div className="text-left">
+                  <span className="text-xs text-slate-500 line-through ml-1.5">
+                    $12
+                  </span>
                   <span className="text-2xl font-extrabold text-white">
-                    $9.99
+                    $7.99
                   </span>
                   <span className="text-xs text-slate-400"> / شهرياً</span>
                 </div>
@@ -572,7 +595,7 @@ export default function Home() {
 
               <ul className="text-xs text-slate-300 space-y-2">
                 <li>✅ فتح جميع الوكلاء الـ 8 المتخصصين فوراً</li>
-                <li>✅ عدد رسائل غير محدود يومياً</li>
+                <li>✅ استخدام مفتوح (حتى 500 رسالة شهرياً)</li>
                 <li>✅ حفظ اشتراكك على جميع أجهزتك عبر حساب Google</li>
                 <li>✅ إلغاء الاشتراك في أي وقت بنقرة واحدة</li>
               </ul>
@@ -587,14 +610,14 @@ export default function Home() {
                 </SignInButton>
               ) : (
                 <button
-                  onClick={handleActivateProDemo}
+                  onClick={handlePolarCheckout}
                   className="w-full bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
                 >
-                  اشترك الآن وافتح PRO لحسابك ({user?.primaryEmailAddress?.emailAddress})
+                  اشترك الآن ($7.99) وافتح PRO لحسابك
                 </button>
               )}
               <p className="text-[11px] text-center text-slate-500">
-                سيتم ربط هذا الزر ببوابة الدفع (Lemon Squeezy) في الخطوة القادمة
+                دفع آمن ومشفّر عبر Polar • تفعيل فوري بعد الدفع
               </p>
             </div>
           </div>

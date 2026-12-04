@@ -1,70 +1,74 @@
-import { NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
+import { NextRequest } from "next/server";
 
-const AGENT_INSTRUCTIONS: Record<string, string> = {
-  writing: "أنت وكيل متخصص في الكتابة الاحترافية والترجمة وصياغة الرسائل والإيميلات بأسلوب بليغ ومنظم.",
-  time: "أنت وكيل متخصص في تنظيم الوقت وإدارة المهام وبناء الجداول اليومية والأسبوعية العملية.",
-  budget: "أنت مستشار مالي شخصي متخصص في تقسيم الرواتب، ضبط المصاريف، ووضع خطط ادخار واقعية.",
-  study: "أنت معلم خبير متخصص في تبسيط المفاهيم المعقدة، تلخيص الدروس، وبناء خطط تعلم سريعة.",
-  cooking: "أنت شيف وخبير تغذية تقترح وصفات لذيذة بالمكونات المتوفرة وتنظم جداول وجبات صحية.",
-  social: "أنت صانع محتوى وخبير سوشال ميديا تكتب سكريبتات جذابة، أفكار ريلز، وكابشن يزيد التفاعل.",
-  travel: "أنت مخطط رحلات ومستشار مشتريات ذكي تصمم برامج سياحية اقتصادية وتقارن المنتجات بدقة.",
-  problems: "أنت خبير حل مشكلات تقنية ومنزلية ويومية تشخص المشكلة وتقدم خطوات حل واضحة ومرتبة.",
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+const AGENT_PROMPTS: Record<string, string> = {
+  writing: "أنت خبير صياغة وترجمة احترافية. أجب بالعربية بوضوح واختصار عملي.",
+  study: "أنت معلم خبير تبسّط المفاهيم الصعبة بخطوات واضحة وأمثلة مباشرة.",
+  cooking: "أنت شيف محترف تقترح وصفات عملية وسريعة بالمكونات المتوفرة.",
+  problems: "أنت خبير تقني وصيانة منزلية تشخّص المشاكل وتعطي حلولاً مرتبة خطوة بخطوة.",
+  budget: "أنت مستشار مالي شخصي تساعد في تقسيم الراتب والادخار بواقعية.",
+  social: "أنت خبير صناعة محتوى وسوشال ميديا تكتب سكريبتات وأفكاراً تجذب التفاعل.",
+  time: "أنت خبير إنتاجية وتنظيم وقت ترتب المهام والأولويات بجدول عملي.",
+  travel: "أنت مستشار سفر ومشتريات تقترح برامج اقتصادية ومقارنات ذكية.",
 };
 
-const MODELS = ["gemini-2.5-flash-lite", "gemini-3.8-flash"];
+const MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const { message, agentId } = await req.json();
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const systemInstruction =
+      AGENT_PROMPTS[agentId] || "أنت مساعد ذكي ومفيد. أجب باختصار ووضوح.";
 
-    if (!apiKey) {
-      return NextResponse.json(
-        { reply: "⚠️ مفتاح GEMINI_API_KEY غير مضاف في إعدادات Vercel." },
-        { status: 500 }
-      );
-    }
+    let streamResponse = null;
 
-    const systemPrompt =
-      AGENT_INSTRUCTIONS[agentId] || "أنت مساعد شخصي ذكي ومفيد تجيب بالعربية بوضوح واحترافية.";
-
-    let lastError = "";
-
-    for (const model of MODELS) {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: `${systemPrompt}\n\nطلب المستخدم:\n${message}` }],
-              },
-            ],
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (response.ok) {
-        const reply =
-          data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-          "عذراً، لم أتمكن من توليد رد حالياً. حاول مرة أخرى.";
-        return NextResponse.json({ reply });
+    for (const modelName of MODELS) {
+      try {
+        streamResponse = await ai.models.generateContentStream({
+          model: modelName,
+          contents: message,
+          config: {
+            systemInstruction,
+            temperature: 0.7,
+          },
+        });
+        break;
+      } catch {
+        continue;
       }
-
-      lastError = data?.error?.message || `HTTP ${response.status}`;
     }
 
-    return NextResponse.json({
-      reply: `⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.\n(${lastError})`,
+    if (!streamResponse) {
+      return new Response(
+        "⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.",
+        { status: 503 }
+      );
+    }
+
+    const encoder = new TextEncoder();
+    const readable = new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const chunk of streamResponse) {
+            if (chunk.text) {
+              controller.enqueue(encoder.encode(chunk.text));
+            }
+          }
+        } finally {
+          controller.close();
+        }
+      },
     });
-  } catch (err) {
-    return NextResponse.json(
-      { reply: `⚠️ خطأ في السيرفر: ${err instanceof Error ? err.message : "غير معروف"}` },
-      { status: 500 }
-    );
+
+    return new Response(readable, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache",
+      },
+    });
+  } catch {
+    return new Response("حدث خطأ غير متوقع، حاول مرة أخرى.", { status: 500 });
   }
 }
