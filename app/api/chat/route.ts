@@ -15,15 +15,15 @@ const AGENT_PROMPTS: Record<string, string> = {
 };
 
 const MODELS = [
-  "gemini-3-flash-preview",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
+  "gemini-3-flash-preview",
 ];
 
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.GEMINI_API_KEY) {
-      return new Response("⚠️ مفتاح GEMINI_API_KEY غير مضاف في إعدادات Vercel.", {
+      return new Response("⚠️ مفتاح GEMINI_API_KEY غير موجود في Vercel.", {
         status: 500,
       });
     }
@@ -33,26 +33,29 @@ export async function POST(req: NextRequest) {
       AGENT_PROMPTS[agentId] || "أنت مساعد ذكي ومفيد. أجب باختصار ووضوح.";
 
     let streamResponse = null;
+    const errors: string[] = [];
 
     for (const modelName of MODELS) {
       try {
         streamResponse = await ai.models.generateContentStream({
           model: modelName,
-          contents: [{ role: "user", parts: [{ text: message }] }],
+          contents: message,
           config: {
             systemInstruction,
             temperature: 0.7,
           },
         });
         break;
-      } catch {
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`${modelName}: ${msg}`);
         continue;
       }
     }
 
     if (!streamResponse) {
       return new Response(
-        "⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.",
+        `⚠️ تفاصيل الخطأ من السيرفر:\n${errors.join("\n")}`,
         { status: 503 }
       );
     }
@@ -66,6 +69,10 @@ export async function POST(req: NextRequest) {
               controller.enqueue(encoder.encode(chunk.text));
             }
           }
+        } catch (streamErr: unknown) {
+          const sMsg =
+            streamErr instanceof Error ? streamErr.message : String(streamErr);
+          controller.enqueue(encoder.encode(`\n⚠️ خطأ أثناء البث: ${sMsg}`));
         } finally {
           controller.close();
         }
@@ -78,7 +85,9 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "no-cache",
       },
     });
-  } catch {
-    return new Response("حدث خطأ غير متوقع، حاول مرة أخرى.", { status: 500 });
+  } catch (outerErr: unknown) {
+    const oMsg =
+      outerErr instanceof Error ? outerErr.message : String(outerErr);
+    return new Response(`⚠️ خطأ عام: ${oMsg}`, { status: 500 });
   }
 }
