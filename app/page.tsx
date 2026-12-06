@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
 const POLAR_CHECKOUT_URL =
-  "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_MRU57ft8On70QdIfdMDV8jS2oYaNlTPBHfl8O2F5O1t/redirect";
+  "https://buy.polar.sh/polar_cl_cvCzGslngioczCDnJiLkUEp9DKgREH3t32ixQ2MK6ZT";
 
 type Agent = {
   id: string;
