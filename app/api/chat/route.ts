@@ -15,9 +15,9 @@ const AGENT_PROMPTS: Record<string, string> = {
 };
 
 const MODELS = [
+  "gemini-3-flash-preview",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
 ];
 
 export async function POST(req: NextRequest) {
@@ -33,7 +33,6 @@ export async function POST(req: NextRequest) {
       AGENT_PROMPTS[agentId] || "أنت مساعد ذكي ومفيد. أجب باختصار ووضوح.";
 
     let streamResponse = null;
-    let lastError = "";
 
     for (const modelName of MODELS) {
       try {
@@ -46,15 +45,14 @@ export async function POST(req: NextRequest) {
           },
         });
         break;
-      } catch (err: unknown) {
-        lastError = err instanceof Error ? err.message : String(err);
+      } catch {
         continue;
       }
     }
 
     if (!streamResponse) {
       return new Response(
-        `⚠️ تعذر الاتصال بالموديل حالياً (${lastError}).`,
+        "⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.",
         { status: 503 }
       );
     }
