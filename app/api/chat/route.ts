@@ -14,35 +14,47 @@ const AGENT_PROMPTS: Record<string, string> = {
   travel: "أنت مستشار سفر ومشتريات تقترح برامج اقتصادية ومقارنات ذكية.",
 };
 
-const MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+const MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+];
 
 export async function POST(req: NextRequest) {
   try {
+    if (!process.env.GEMINI_API_KEY) {
+      return new Response("⚠️ مفتاح GEMINI_API_KEY غير مضاف في إعدادات Vercel.", {
+        status: 500,
+      });
+    }
+
     const { message, agentId } = await req.json();
     const systemInstruction =
       AGENT_PROMPTS[agentId] || "أنت مساعد ذكي ومفيد. أجب باختصار ووضوح.";
 
     let streamResponse = null;
+    let lastError = "";
 
     for (const modelName of MODELS) {
       try {
         streamResponse = await ai.models.generateContentStream({
           model: modelName,
-          contents: message,
+          contents: [{ role: "user", parts: [{ text: message }] }],
           config: {
             systemInstruction,
             temperature: 0.7,
           },
         });
         break;
-      } catch {
+      } catch (err: unknown) {
+        lastError = err instanceof Error ? err.message : String(err);
         continue;
       }
     }
 
     if (!streamResponse) {
       return new Response(
-        "⚠️ السيرفرات مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ.",
+        `⚠️ تعذر الاتصال بالموديل حالياً (${lastError}).`,
         { status: 503 }
       );
     }
