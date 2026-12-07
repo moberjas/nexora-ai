@@ -6,9 +6,16 @@ import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 interface Message {
   role: "user" | "assistant";
   content: string;
+  image?: string;
 }
 
 const QUICK_PROMPTS = [
+  {
+    icon: "🎨",
+    title: "تعديل الصور بالذكاء الاصطناعي",
+    desc: "ارفع صورة واكتب التعديل المطلوب (خلفية، إضاءة، ستايل)",
+    prompt: "غيّر خلفية الصورة إلى مكتب عصري فاخر مع إضاءة سينمائية احترافية",
+  },
   {
     icon: "🚀",
     title: "خطة تسويق سريعة",
@@ -20,12 +27,6 @@ const QUICK_PROMPTS = [
     title: "محتوى تيك توك وريلز",
     desc: "أفكار فيديوهات قصيرة تجيب مشاهدات عالية",
     prompt: "اعطيني 5 أفكار فيديوهات قصيرة (Reels / TikTok) مع هوك قوي في أول 3 ثوانٍ.",
-  },
-  {
-    icon: "💻",
-    title: "برمجة وحل مشاكل",
-    desc: "اكتب كود نظيف أو اشرح خطأ برمجي",
-    prompt: "ساعدني في كتابة كود احترافي واشرح لي خطواته ببساطة.",
   },
   {
     icon: "🌐",
@@ -42,10 +43,17 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [selectedImage, setSelectedImage] = useState<{
+    preview: string;
+    base64: string;
+    mimeType: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const baseCheckoutUrl =
-    "https://buy.polar.sh/polar_c_eeA8DtXamRC2bV6QUUDauOoXdBV1ufGMGTbV3UqI6O";
+    "https://buy.polar.sh/polar_cl_cvCzGslngioczCDnJiLkUEp9DKgREH3t32ixQ2MK6ZT";
   const checkoutUrl = user
     ? `${baseCheckoutUrl}?customer_email=${encodeURIComponent(
         user.primaryEmailAddress?.emailAddress || ""
@@ -55,6 +63,24 @@ export default function Home() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const base64 = dataUrl.split(",")[1];
+      setSelectedImage({
+        preview: dataUrl,
+        base64,
+        mimeType: file.type || "image/jpeg",
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
 
   const toggleVoiceInput = () => {
     const SpeechRecognition =
@@ -98,36 +124,73 @@ export default function Home() {
 
   const sendMessage = async (customText?: string) => {
     const textToSend = (customText ?? input).trim();
-    if (!textToSend || loading) return;
+    if ((!textToSend && !selectedImage) || loading) return;
+
+    const currentImage = selectedImage;
+    const promptForUser =
+      textToSend || "حسّن جودة هذه الصورة وأضف لها إضاءة احترافية";
 
     const updatedMessages: Message[] = [
       ...messages,
-      { role: "user", content: textToSend },
+      {
+        role: "user",
+        content: promptForUser,
+        image: currentImage?.preview,
+      },
     ];
     setMessages(updatedMessages);
     setInput("");
+    setSelectedImage(null);
     setLoading(true);
 
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: updatedMessages,
-          message: textToSend,
-          prompt: textToSend,
-        }),
-      });
+      if (currentImage) {
+        const res = await fetch("/api/image-edit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageBase64: currentImage.base64,
+            mimeType: currentImage.mimeType,
+            prompt: promptForUser,
+          }),
+        });
 
-      const data = await res.json();
-      const reply =
-        data.reply ||
-        data.message ||
-        data.text ||
-        data.response ||
-        "عذراً، حدث خطأ في استلام الرد.";
+        const data = await res.json();
+        if (data.error) {
+          setMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: `⚠️ ${data.error}` },
+          ]);
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: data.reply || "تم تعديل الصورة بنجاح ✨",
+              image: data.image,
+            },
+          ]);
+        }
+      } else {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: updatedMessages,
+            message: promptForUser,
+            prompt: promptForUser,
+          }),
+        });
 
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+        const data = await res.json();
+        const reply =
+          data.reply ||
+          data.message ||
+          data.text ||
+          "عذراً، حدث خطأ في استلام الرد.";
+
+        setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -199,24 +262,24 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 pt-6 pb-36 relative z-10 flex flex-col">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 pt-6 pb-44 relative z-10 flex flex-col">
         {messages.length === 0 ? (
           <div className="my-auto py-8 flex flex-col items-center text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-cyan-300 mb-5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>ذكاء اصطناعي فائق السرعة باللهجة العربية والإنجليزية</span>
+              <span>محادثة ذكية • صوت • تعديل الصور بالذكاء الاصطناعي 🎨</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-2xl mb-4">
-              أنجز أعمالك بذكاء مع{" "}
+              أنجز أعمالك وعدّل صورك مع{" "}
               <span className="bg-gradient-to-l from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
                 Nexora AI
               </span>
             </h1>
 
             <p className="text-slate-400 text-sm sm:text-base max-w-xl mb-8 leading-relaxed">
-              اكتب سؤالك أو اضغط على زر المايك وتحدث بصوتك مباشرة. احصل على قوة
-              الذكاء الاصطناعي الكاملة بسعر{" "}
+              اكتب سؤالك، تحدث بالمايك، أو ارفع أي صورة لتعديلها فوراً. احصل على
+              قوة الذكاء الاصطناعي الكاملة بسعر{" "}
               <span className="text-white font-bold">$7.99 فقط</span> بدلاً من
               $20 شهرياً.
             </p>
@@ -225,7 +288,13 @@ export default function Home() {
               {QUICK_PROMPTS.map((item, idx) => (
                 <button
                   key={idx}
-                  onClick={() => sendMessage(item.prompt)}
+                  onClick={() => {
+                    if (idx === 0) {
+                      fileInputRef.current?.click();
+                    } else {
+                      sendMessage(item.prompt);
+                    }
+                  }}
                   className="p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-indigo-400/40 transition-all duration-200 flex items-start gap-3.5 group text-right"
                 >
                   <span className="text-2xl bg-white/5 p-2.5 rounded-xl group-hover:scale-110 transition">
@@ -247,7 +316,7 @@ export default function Home() {
                   💎 باقة Nexora PRO المفتوحة — وفّر أكثر من 60%
                 </p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  رسائل غير محدودة • تحدث بالمايك • أولوية الرد الفوري
+                  رسائل غير محدودة • تعديل الصور بالذكاء الاصطناعي • تحدث بالمايك
                 </p>
               </div>
               <a
@@ -276,7 +345,27 @@ export default function Home() {
                       : "bg-white/[0.06] border border-white/10 text-slate-100 rounded-tl-sm"
                   }`}
                 >
+                  {msg.image && (
+                    <div className="mb-2.5">
+                      <img
+                        src={msg.image}
+                        alt="الصورة"
+                        className="max-h-72 rounded-xl border border-white/15 object-contain"
+                      />
+                      {msg.role === "assistant" && (
+                        <a
+                          href={msg.image}
+                          download="nexora-edited-image.png"
+                          className="inline-block mt-2 px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold hover:bg-emerald-500/30 transition"
+                        >
+                          ⬇️ تحميل الصورة المعدّلة
+                        </a>
+                      )}
+                    </div>
+                  )}
+
                   <p className="whitespace-pre-wrap">{msg.content}</p>
+
                   {msg.role === "assistant" && (
                     <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-end gap-4">
                       <button
@@ -301,7 +390,7 @@ export default function Home() {
               <div className="flex justify-end">
                 <div className="bg-white/[0.06] border border-white/10 rounded-2xl px-4 py-3 text-xs text-indigo-300 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-indigo-400 animate-bounce" />
-                  <span>Nexora AI يكتب الرد...</span>
+                  <span>Nexora AI يعالج طلبك...</span>
                 </div>
               </div>
             )}
@@ -312,6 +401,27 @@ export default function Home() {
 
       <div className="fixed bottom-0 inset-x-0 z-30 bg-gradient-to-t from-[#07090f] via-[#07090f]/95 to-transparent pt-6 pb-4 px-4">
         <div className="max-w-3xl mx-auto">
+          {selectedImage && (
+            <div className="mb-2 inline-flex items-center gap-3 bg-white/10 border border-indigo-400/40 rounded-2xl p-2 pr-3 backdrop-blur-xl">
+              <img
+                src={selectedImage.preview}
+                alt="معاينة"
+                className="w-12 h-12 rounded-xl object-cover"
+              />
+              <div className="text-xs">
+                <p className="text-white font-bold">صورة جاهزة للتعديل 🎨</p>
+                <p className="text-slate-300">اكتب التعديل المطلوب تحت واضغط إرسال</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedImage(null)}
+                className="px-2 py-1 text-xs text-rose-300 hover:text-rose-200"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -319,6 +429,23 @@ export default function Home() {
             }}
             className="flex items-center gap-2 bg-white/[0.07] border border-white/15 focus-within:border-indigo-400/60 rounded-2xl p-2 backdrop-blur-xl shadow-2xl"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="ارفع صورة لتعديلها"
+              className="p-3 rounded-xl bg-white/10 hover:bg-indigo-500/30 text-slate-200 transition flex items-center justify-center shrink-0"
+            >
+              🖼️
+            </button>
+
             <button
               type="button"
               onClick={toggleVoiceInput}
@@ -337,16 +464,18 @@ export default function Home() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
-                isListening
+                selectedImage
+                  ? "اكتب التعديل على الصورة (مثلاً: غيّر الخلفية لشاطئ وقت الغروب)..."
+                  : isListening
                   ? "جاري الاستماع لصوتك... تكلّم الآن"
-                  : "اكتب سؤالك هنا أو اضغط المايك للتحدث..."
+                  : "اسأل أو ارفع صورة 🖼️ لتعديلها..."
               }
               className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none"
             />
 
             <button
               type="submit"
-              disabled={!input.trim() || loading}
+              disabled={(!input.trim() && !selectedImage) || loading}
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 disabled:opacity-40 text-white font-bold text-sm transition shrink-0"
             >
               إرسال
