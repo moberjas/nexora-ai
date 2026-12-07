@@ -12,9 +12,9 @@ interface Message {
 const QUICK_PROMPTS = [
   {
     icon: "🎨",
-    title: "تعديل الصور بالذكاء الاصطناعي",
-    desc: "ارفع صورة واكتب التعديل المطلوب (خلفية، إضاءة، ستايل)",
-    prompt: "غيّر خلفية الصورة إلى مكتب عصري فاخر مع إضاءة سينمائية احترافية",
+    title: "تعديل وتلوين الصور بالذكاء الاصطناعي",
+    desc: "ارفع صورة واكتب التعديل المطلوب (تلوين، تغيير خلفية، إضاءة)",
+    prompt: "لونها بألوان زاهية واحترافية",
   },
   {
     icon: "🚀",
@@ -53,7 +53,7 @@ export default function Home() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const baseCheckoutUrl =
-    "https://buy.polar.sh/polar_cl_cvCzGslngioczCDnJiLkUEp9DKgREH3t32ixQ2MK6ZT";
+    "https://buy.polar.sh/polar_cl_eeA8DtXamRC2bV6QUUDauOoXdBV1ufGMGTbV3UqI6O";
   const checkoutUrl = user
     ? `${baseCheckoutUrl}?customer_email=${encodeURIComponent(
         user.primaryEmailAddress?.emailAddress || ""
@@ -70,13 +70,37 @@ export default function Home() {
 
     const reader = new FileReader();
     reader.onload = () => {
-      const dataUrl = reader.result as string;
-      const base64 = dataUrl.split(",")[1];
-      setSelectedImage({
-        preview: dataUrl,
-        base64,
-        mimeType: file.type || "image/jpeg",
-      });
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxDim = 1024;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        const base64 = compressedDataUrl.split(",")[1];
+        setSelectedImage({
+          preview: compressedDataUrl,
+          base64,
+          mimeType: "image/jpeg",
+        });
+      };
+      img.src = reader.result as string;
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -128,7 +152,7 @@ export default function Home() {
 
     const currentImage = selectedImage;
     const promptForUser =
-      textToSend || "حسّن جودة هذه الصورة وأضف لها إضاءة احترافية";
+      textToSend || "حسّن جودة هذه الصورة وأضف لها إضاءة وألواناً احترافية";
 
     const updatedMessages: Message[] = [
       ...messages,
@@ -267,7 +291,7 @@ export default function Home() {
           <div className="my-auto py-8 flex flex-col items-center text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-cyan-300 mb-5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>محادثة ذكية • صوت • تعديل الصور بالذكاء الاصطناعي 🎨</span>
+              <span>محادثة ذكية • صوت • تعديل وتلوين الصور بالذكاء الاصطناعي 🎨</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-2xl mb-4">
@@ -278,8 +302,8 @@ export default function Home() {
             </h1>
 
             <p className="text-slate-400 text-sm sm:text-base max-w-xl mb-8 leading-relaxed">
-              اكتب سؤالك، تحدث بالمايك، أو ارفع أي صورة لتعديلها فوراً. احصل على
-              قوة الذكاء الاصطناعي الكاملة بسعر{" "}
+              اكتب سؤالك، تحدث بالمايك، أو ارفع أي صورة لتعديلها أو تلوينها فوراً.
+              احصل على قوة الذكاء الاصطناعي الكاملة بسعر{" "}
               <span className="text-white font-bold">$7.99 فقط</span> بدلاً من
               $20 شهرياً.
             </p>
@@ -316,7 +340,7 @@ export default function Home() {
                   💎 باقة Nexora PRO المفتوحة — وفّر أكثر من 60%
                 </p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  رسائل غير محدودة • تعديل الصور بالذكاء الاصطناعي • تحدث بالمايك
+                  رسائل غير محدودة • تعديل وتلوين الصور • تحدث بالمايك
                 </p>
               </div>
               <a
@@ -465,7 +489,7 @@ export default function Home() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 selectedImage
-                  ? "اكتب التعديل على الصورة (مثلاً: غيّر الخلفية لشاطئ وقت الغروب)..."
+                  ? "اكتب التعديل على الصورة (مثلاً: لونها بألوان زاهية)..."
                   : isListening
                   ? "جاري الاستماع لصوتك... تكلّم الآن"
                   : "اسأل أو ارفع صورة 🖼️ لتعديلها..."
