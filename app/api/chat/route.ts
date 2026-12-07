@@ -3,6 +3,12 @@ import { NextRequest, NextResponse } from "next/server";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+const MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash-lite",
+];
+
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.GEMINI_API_KEY) {
@@ -15,14 +21,28 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const promptText = body.prompt || body.message || "";
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: promptText,
-    });
+    let lastError = "";
 
-    return NextResponse.json({
-      reply: response.text || "عذراً، لم أتمكن من توليد رد حالياً.",
-    });
+    for (const modelName of MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: promptText,
+        });
+
+        if (response.text) {
+          return NextResponse.json({ reply: response.text });
+        }
+      } catch (err: unknown) {
+        lastError = err instanceof Error ? err.message : String(err);
+        continue;
+      }
+    }
+
+    return NextResponse.json(
+      { reply: `⚠️ الخوادم مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ. (${lastError})` },
+      { status: 503 }
+    );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
