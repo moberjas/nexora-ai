@@ -1,367 +1,628 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import {
-  SignInButton,
-  SignedIn,
-  SignedOut,
-  UserButton,
-  useUser,
-} from "@clerk/nextjs";
+import React, { useState, useEffect } from "react";
+import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
-interface Message {
-  role: "user" | "assistant";
-  content: string;
-}
+const POLAR_CHECKOUT_URL =
+  "https://buy.polar.sh/polar_cl_cvCzGslngioczCDnJiLkUEp9DKgREH3t32ixQ2MK6ZT";
 
-const QUICK_PROMPTS = [
+type Agent = {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: string;
+  placeholder: string;
+  quickPrompts: string[];
+  color: string;
+  isPro?: boolean;
+};
+
+const FREE_LIMIT = 5;
+
+const AGENTS: Agent[] = [
   {
-    icon: "🚀",
-    title: "خطة تسويق سريعة",
-    desc: "اكتبلي خطة تسويقية لمشروعي خلال 7 أيام",
-    prompt: "اكتبلي خطة تسويقية عملية ومختصرة لمشروع ناشئ خلال 7 أيام لجذب أول 100 زبون.",
-  },
-  {
+    id: "writing",
+    title: "الكتابة والترجمة",
+    subtitle: "صياغة رسائل رسمية، إيميلات، وترجمة احترافية",
     icon: "✍️",
-    title: "محتوى تيك توك وريلز",
-    desc: "أفكار فيديوهات قصيرة تجيب مشاهدات عالية",
-    prompt: "اعطيني 5 أفكار فيديوهات قصيرة (Reels / TikTok) مع هوك قوي في أول 3 ثوانٍ.",
+    placeholder: "اكتب النص أو الفكرة اللي بدك تصيغها أو تترجمها...",
+    quickPrompts: [
+      "صيغ لي إيميل رسمي للتقديم على وظيفة",
+      "ترجم هذا النص للإنجليزية بأسلوب احترافي",
+      "اكتب رسالة اعتذار لعميل بأسلوب لبق",
+    ],
+    color: "from-blue-500/20 to-cyan-500/20 border-blue-500/30",
+    isPro: false,
   },
   {
-    icon: "💻",
-    title: "برمجة وحل مشاكل",
-    desc: "اكتب كود نظيف أو اشرح خطأ برمجي",
-    prompt: "ساعدني في كتابة كود احترافي واشرح لي خطواته ببساطة.",
+    id: "study",
+    title: "الدراسة والتعلّم",
+    subtitle: "تبسيط المفاهيم الصعبة، ملخصات، وخطط تعلم سريعة",
+    icon: "🎓",
+    placeholder: "شو الموضوع أو الدرس اللي حابب نفهمه ونبسطه؟",
+    quickPrompts: [
+      "اشرح لي الذكاء الاصطناعي كأني مبتدئ تماماً",
+      "اعمل لي خطة تعلم البرمجة خلال 30 يوم",
+      "لخّص لي هذه الفقرة في 5 نقاط رئيسية",
+    ],
+    color: "from-amber-500/20 to-orange-500/20 border-amber-500/30",
+    isPro: false,
   },
   {
-    icon: "🌐",
-    title: "ترجمة وصياغة احترافية",
-    desc: "ترجم أو حسّن صياغة إيميل ورسالة رسمية",
-    prompt: "أعد صياغة هذا النص بأسلوب احترافي ومقنع باللغتين العربية والإنجليزية:",
+    id: "cooking",
+    title: "الطبخ والوجبات",
+    subtitle: "وصفات بالمكونات المتوفرة عندك وجدول وجبات أسبوعي",
+    icon: "🍳",
+    placeholder: "اكتب شو في مكونات عندك بالثلاجة أو شو حابب تطبخ...",
+    quickPrompts: [
+      "عندي صدور دجاج وبطاطا وكريمة، شو أطبخ؟",
+      "اعمل لي جدول وجبات صحية وعالية البروتين لأسبوع",
+      "بدي وصفة عشاء خفيفة وسريعة بأقل من 15 دقيقة",
+    ],
+    color: "from-rose-500/20 to-red-500/20 border-rose-500/30",
+    isPro: false,
+  },
+  {
+    id: "problems",
+    title: "حل المشكلات اليومية",
+    subtitle: "تشخيص المشاكل التقنية والمنزلية خطوة بخطوة",
+    icon: "🛠️",
+    placeholder: "اوصف المشكلة اللي بتواجهك بالتفصيل عشان نحلها سوا...",
+    quickPrompts: [
+      "الإنترنت بطيء في غرفة وحدة بالبيت، شو الحل؟",
+      "السيارة بتتأخر بالتشغيل الصبح، شو أفحص أول؟",
+      "كيف أنظم ملفات الكمبيوتر وأسرّع أداء الويندوز؟",
+    ],
+    color: "from-slate-500/20 to-zinc-500/20 border-slate-500/30",
+    isPro: false,
+  },
+  {
+    id: "budget",
+    title: "المصاريف والميزانية",
+    subtitle: "تخطيط الراتب، خطط ادخار، وضبط المصاريف الشهرية",
+    icon: "💰",
+    placeholder: "اكتب دخلك الشهري والتزاماتك الأساسية عشان نقسمها...",
+    quickPrompts: [
+      "قسّم لي راتب 700 دينار بقاعدة 50/30/20",
+      "اعطيني خطة توفير 20% من دخلي بدون ضغط",
+      "كيف أسيطر على مصاريف المطاعم والطلبات؟",
+    ],
+    color: "from-emerald-500/20 to-teal-500/20 border-emerald-500/30",
+    isPro: true,
+  },
+  {
+    id: "social",
+    title: "محتوى السوشال ميديا",
+    subtitle: "أفكار ريلز، سكريبتات يوتيوب، وكابشن يجيب تفاعل",
+    icon: "📱",
+    placeholder: "شو مجال صفحتك أو فكرة الفيديو اللي بدك تنشره؟",
+    quickPrompts: [
+      "اكتب لي سكريبت فيديو قصير (60 ثانية) عن التقنية",
+      "اعطيني 10 أفكار محتوى تزيد التفاعل والمتابعين",
+      "اكتب كابشن جذاب مع هاشتاقات لمنشور جديد",
+    ],
+    color: "from-pink-500/20 to-fuchsia-500/20 border-pink-500/30",
+    isPro: true,
+  },
+  {
+    id: "time",
+    title: "تنظيم الوقت والمهام",
+    subtitle: "جدولة يومك، ترتيب الأولويات، وتقسيم المشاريع",
+    icon: "⏱️",
+    placeholder: "احكيلي شو عندك مهام اليوم أو الأسبوع وكم ساعة فاضي...",
+    quickPrompts: [
+      "رتب لي جدول يومي يجمع بين الشغل والرياضة",
+      "قسّم لي مشروع كبير لمهام صغيرة لمدة أسبوع",
+      "كيف أرتب أولوياتي إذا عندي 5 مهام مستعجلة؟",
+    ],
+    color: "from-purple-500/20 to-indigo-500/20 border-purple-500/30",
+    isPro: true,
+  },
+  {
+    id: "travel",
+    title: "السفر والمشتريات",
+    subtitle: "برامج سياحية، قوائم تجهيز الشنطة، ومقارنة المشتريات",
+    icon: "✈️",
+    placeholder: "وين وجهتك وكم يوم رحلتك، أو شو الغرض اللي ناوي تشتريه؟",
+    quickPrompts: [
+      "اعمل لي برنامج سياحي اقتصادي لـ 5 أيام",
+      "قائمة الأغراض الضرورية قبل السفر عشان ما أنسى شي",
+      "شو أهم المواصفات اللي أفحصها قبل شراء لابتوب؟",
+    ],
+    color: "from-sky-500/20 to-blue-500/20 border-sky-500/30",
+    isPro: true,
   },
 ];
 
-export default function Home() {
-  const { user } = useUser();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+function formatCleanResponse(rawText: string) {
+  const lines = rawText.split("\n");
 
-  const baseCheckoutUrl =
-    "https://buy.polar.sh/polar_c_eeA8DtXamRC2bV6QUUDauOoXdBV1ufGMGTbV3UqI6O";
-  const checkoutUrl = user
-    ? `${baseCheckoutUrl}?customer_email=${encodeURIComponent(
-        user.primaryEmailAddress?.emailAddress || ""
-      )}&reference_id=${user.id}`
-    : baseCheckoutUrl;
+  return lines.map((line, index) => {
+    const trimmed = line.trim();
+
+    if (trimmed === "---" || trimmed === "***" || trimmed === "___") {
+      return <hr key={index} className="my-2 border-slate-700/70" />;
+    }
+
+    if (trimmed.startsWith("#")) {
+      const cleanHeading = trimmed.replace(/^#+\s*/, "").replace(/\*\*/g, "");
+      return (
+        <div key={index} className="font-bold text-cyan-300 text-base mt-2 mb-1">
+          {cleanHeading}
+        </div>
+      );
+    }
+
+    const isBullet = /^[\*\-]\s+/.test(trimmed);
+    const contentWithoutBullet = isBullet
+      ? trimmed.replace(/^[\*\-]\s+/, "")
+      : line;
+
+    const parts = contentWithoutBullet.split(/(\*\*.*?\*\*)/g);
+    const renderedParts = parts.map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={i} className="font-bold text-white">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <span key={i}>{part.replace(/\*/g, "")}</span>;
+    });
+
+    if (isBullet) {
+      return (
+        <div key={index} className="flex items-start gap-2 pr-1">
+          <span className="text-cyan-400 mt-0.5">•</span>
+          <span>{renderedParts}</span>
+        </div>
+      );
+    }
+
+    if (!trimmed) {
+      return <div key={index} className="h-2" />;
+    }
+
+    return <div key={index}>{renderedParts}</div>;
+  });
+}
+
+export default function Home() {
+  const { isSignedIn, user, isLoaded } = useUser();
+
+  const [selectedAgent, setSelectedAgent] = useState<Agent>(AGENTS[0]);
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<
+    { role: "user" | "assistant"; text: string; agentTitle?: string }[]
+  >([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const [usedMessages, setUsedMessages] = useState<number>(0);
+  const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
+  const [upgradeReason, setUpgradeReason] = useState<"agent" | "limit">("agent");
+
+  const isProUser = Boolean(user?.publicMetadata?.isPro);
+
+  const storageKey = user?.id
+    ? `nexora_used_${user.id}`
+    : "nexora_used_guest";
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    if (!isLoaded) return;
+    const savedCount = localStorage.getItem(storageKey);
+    setUsedMessages(savedCount ? Number(savedCount) : 0);
+  }, [isLoaded, storageKey]);
 
-  const toggleVoiceInput = () => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
+  const handleSelectAgent = (agent: Agent) => {
+    if (agent.isPro && !isProUser) {
+      setUpgradeReason("agent");
+      setShowUpgradeModal(true);
+      return;
+    }
+    setSelectedAgent(agent);
+  };
 
-    if (!SpeechRecognition) {
-      alert("متصفحك الحالي لا يدعم الكتابة بالصوت، جرب Chrome أو Edge أو Safari.");
+  const handlePolarCheckout = () => {
+    if (!user) return;
+    const url = new URL(POLAR_CHECKOUT_URL);
+    url.searchParams.set("reference_id", user.id);
+    if (user.primaryEmailAddress?.emailAddress) {
+      url.searchParams.set(
+        "customer_email",
+        user.primaryEmailAddress.emailAddress
+      );
+    }
+    if (user.fullName) {
+      url.searchParams.set("customer_name", user.fullName);
+    }
+    window.location.href = url.toString();
+  };
+
+  const handleSend = async (customText?: string) => {
+    const promptText = (customText ?? input).trim();
+    if (!promptText || isLoading) return;
+
+    if (!isProUser && usedMessages >= FREE_LIMIT) {
+      setUpgradeReason("limit");
+      setShowUpgradeModal(true);
       return;
     }
 
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = "ar-JO";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
-    recognition.onerror = () => setIsListening(false);
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-    };
-
-    recognition.start();
-  };
-
-  const speakText = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = /[\u0600-\u06FF]/.test(text) ? "ar-SA" : "en-US";
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const sendMessage = async (customText?: string) => {
-    const textToSend = (customText ?? input).trim();
-    if (!textToSend || loading) return;
-
-    const updatedMessages: Message[] = [
-      ...messages,
-      { role: "user", content: textToSend },
-    ];
-    setMessages(updatedMessages);
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", text: promptText, agentTitle: selectedAgent.title },
+    ]);
     setInput("");
-    setLoading(true);
+    setIsLoading(true);
+
+    if (!isProUser) {
+      const nextCount = usedMessages + 1;
+      setUsedMessages(nextCount);
+      localStorage.setItem(storageKey, String(nextCount));
+    }
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: updatedMessages,
-          message: textToSend,
-          prompt: textToSend,
+          message: promptText,
+          agentId: selectedAgent.id,
         }),
       });
 
-      const data = await res.json();
-      const reply =
-        data.reply ||
-        data.message ||
-        data.text ||
-        data.response ||
-        "عذراً، حدث خطأ في استلام الرد.";
+      if (!res.body) throw new Error("No stream");
 
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", agentTitle: selectedAgent.title, text: "" },
+      ]);
+      setIsLoading(false);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        fullText += decoder.decode(value, { stream: true });
+        setMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...updated[updated.length - 1],
+            text: fullText,
+          };
+          return updated;
+        });
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "تعذّر الاتصال بالخادم حالياً، يرجى المحاولة مرة أخرى.",
+          agentTitle: selectedAgent.title,
+          text: "تعذر الاتصال بالخادم، تأكد من الإنترنت وحاول مجدداً.",
         },
       ]);
-    } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  const copyText = (text: string, idx: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIndex(idx);
-    setTimeout(() => setCopiedIndex(null), 2000);
-  };
+  const remainingFree = Math.max(0, FREE_LIMIT - usedMessages);
 
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-[#07090f] text-slate-100 flex flex-col relative overflow-hidden font-sans"
+      className="min-h-screen bg-[#090d16] text-slate-100 font-sans selection:bg-cyan-500/30"
     >
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 right-1/4 w-96 h-96 bg-indigo-600/20 rounded-full blur-[130px]" />
-        <div className="absolute top-1/3 -left-20 w-80 h-80 bg-cyan-500/15 rounded-full blur-[120px]" />
-      </div>
-
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#07090f]/80 backdrop-blur-xl">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-cyan-400 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/30">
+      {/* الشريط العلوي */}
+      <header className="border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-lg shadow-lg shadow-cyan-500/20">
               N
             </div>
             <div>
-              <span className="text-lg font-extrabold tracking-tight bg-gradient-to-l from-white via-slate-200 to-indigo-300 bg-clip-text text-transparent">
-                Nexora AI
-              </span>
-              <span className="mr-2 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                PRO
-              </span>
+              <h1 className="text-xl font-bold tracking-tight text-white">
+                Nexora <span className="text-cyan-400">AI</span>
+              </h1>
+              <p className="text-xs text-slate-400">
+                مساعدك الشخصي الذكي بنظام الوكلاء المتخصصين
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <a
-              href={checkoutUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:brightness-110 transition shadow-lg shadow-purple-500/25"
-            >
-              <span>⚡ ترقية لـ PRO</span>
-              <span className="bg-black/25 px-2 py-0.5 rounded-full text-[11px]">
-                $7.99/شهرياً
+            {isProUser ? (
+              <span className="text-xs bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-bold">
+                👑 عضوية PRO مفعّلة
               </span>
-            </a>
-
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white/10 hover:bg-white/15 border border-white/15 transition">
-                  تسجيل الدخول
+            ) : (
+              <>
+                <span className="text-xs bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-full">
+                  الرصيد المجاني:{" "}
+                  <strong className="text-cyan-400">
+                    {remainingFree} / {FREE_LIMIT}
+                  </strong>
+                </span>
+                <button
+                  onClick={() => {
+                    setUpgradeReason("agent");
+                    setShowUpgradeModal(true);
+                  }}
+                  className="text-xs bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold px-3.5 py-1.5 rounded-full shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  ترقية إلى PRO 👑
                 </button>
-              </SignInButton>
-            </SignedOut>
+              </>
+            )}
 
-            <SignedIn>
-              <UserButton />
-            </SignedIn>
+            {isLoaded && (
+              <div>
+                {isSignedIn ? (
+                  <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-full">
+                    <span className="text-xs text-slate-300 hidden sm:inline">
+                      {user?.firstName || "حسابي"}
+                    </span>
+                    <UserButton />
+                  </div>
+                ) : (
+                  <SignInButton mode="modal">
+                    <button className="text-xs bg-white hover:bg-slate-200 text-slate-950 font-bold px-4 py-2 rounded-full transition-colors cursor-pointer">
+                      دخول عبر Google
+                    </button>
+                  </SignInButton>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 pt-6 pb-36 relative z-10 flex flex-col">
-        {messages.length === 0 ? (
-          <div className="my-auto py-8 flex flex-col items-center text-center">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-cyan-300 mb-5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>ذكاء اصطناعي فائق السرعة باللهجة العربية والإنجليزية</span>
+      <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+        <section className="text-center space-y-3 max-w-2xl mx-auto">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+            مساعد واحد لكل مهام حياتك،{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-blue-500">
+              بدون ما تتنقل بين عشرات الأدوات
+            </span>
+          </h2>
+          <p className="text-slate-400 text-sm sm:text-base">
+            اختر الوكيل المتخصص بمهمتك الحالية، واحصل على خطة أو نتيجة جاهزة
+            للتنفيذ فوراً.
+          </p>
+        </section>
+
+        <section>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {AGENTS.map((agent) => {
+              const isSelected = selectedAgent.id === agent.id;
+              const isLocked = agent.isPro && !isProUser;
+              return (
+                <button
+                  key={agent.id}
+                  onClick={() => handleSelectAgent(agent)}
+                  className={`text-right p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between gap-2 relative cursor-pointer ${
+                    isSelected
+                      ? `bg-gradient-to-br ${agent.color} ring-2 ring-cyan-400/60 scale-[1.01]`
+                      : isLocked
+                      ? "bg-slate-900/40 border-slate-800/80 hover:border-amber-500/40"
+                      : "bg-slate-900/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{agent.icon}</span>
+                    {isLocked ? (
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold px-2 py-0.5 rounded-full">
+                        🔒 PRO
+                      </span>
+                    ) : isSelected ? (
+                      <span className="text-[10px] bg-cyan-500 text-slate-950 font-bold px-2 py-0.5 rounded-full">
+                        نشط
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-emerald-400/80 font-medium">
+                        مجاني
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-white">
+                      {agent.title}
+                    </h3>
+                    <p className="text-xs text-slate-400 line-clamp-2 mt-1">
+                      {agent.subtitle}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="bg-slate-900/70 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">{selectedAgent.icon}</span>
+              <div>
+                <h3 className="font-bold text-lg text-white">
+                  وكيل {selectedAgent.title}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {selectedAgent.subtitle}
+                </p>
+              </div>
             </div>
+            {messages.length > 0 && (
+              <button
+                onClick={() => setMessages([])}
+                className="text-xs text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+              >
+                مسح المحادثة
+              </button>
+            )}
+          </div>
 
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-2xl mb-4">
-              أنجز أعمالك بذكاء مع{" "}
-              <span className="bg-gradient-to-l from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
-                Nexora AI
-              </span>
-            </h1>
-
-            <p className="text-slate-400 text-sm sm:text-base max-w-xl mb-8 leading-relaxed">
-              اكتب سؤالك أو اضغط على زر المايك وتحدث بصوتك مباشرة. احصل على قوة
-              الذكاء الاصطناعي الكاملة بسعر{" "}
-              <span className="text-white font-bold">$7.99 فقط</span> بدلاً من
-              $20 شهرياً.
+          <div className="space-y-2">
+            <p className="text-xs text-slate-400 font-medium">
+              جرّب أوامر سريعة جاهزة:
             </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full max-w-3xl text-right mb-8">
-              {QUICK_PROMPTS.map((item, idx) => (
+            <div className="flex flex-wrap gap-2">
+              {selectedAgent.quickPrompts.map((prompt, idx) => (
                 <button
                   key={idx}
-                  onClick={() => sendMessage(item.prompt)}
-                  className="p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-indigo-400/40 transition-all duration-200 flex items-start gap-3.5 group text-right"
+                  onClick={() => handleSend(prompt)}
+                  className="text-xs bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 px-3 py-2 rounded-xl transition-colors text-right cursor-pointer"
                 >
-                  <span className="text-2xl bg-white/5 p-2.5 rounded-xl group-hover:scale-110 transition">
-                    {item.icon}
-                  </span>
-                  <div>
-                    <h3 className="font-bold text-sm text-white group-hover:text-indigo-300 transition">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">{item.desc}</p>
-                  </div>
+                  {prompt}
                 </button>
               ))}
             </div>
+          </div>
 
-            <div className="w-full max-w-3xl p-4 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-purple-950/50 to-slate-900/60 border border-indigo-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-right">
-                <p className="text-sm font-bold text-white">
-                  💎 باقة Nexora PRO المفتوحة — وفّر أكثر من 60%
-                </p>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  رسائل غير محدودة • تحدث بالمايك • أولوية الرد الفوري
+          <div className="min-h-[220px] max-h-[420px] overflow-y-auto space-y-3 p-3 bg-[#090d16]/70 rounded-2xl border border-slate-800/80">
+            {messages.length === 0 ? (
+              <div className="h-[190px] flex flex-col items-center justify-center text-center text-slate-500 text-sm px-4">
+                <p>
+                  اكتب طلبك تحت أو اختر واحداً من الأوامر الجاهزة فوق ليبدأ{" "}
+                  <span className="text-cyan-400 font-semibold">
+                    وكيل {selectedAgent.title}
+                  </span>{" "}
+                  بمساعدتك.
                 </p>
               </div>
-              <a
-                href={checkoutUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 px-5 py-2.5 rounded-xl bg-white text-slate-950 font-extrabold text-xs sm:text-sm hover:bg-indigo-100 transition"
-              >
-                اشترك الآن ($7.99) ←
-              </a>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {messages.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`flex ${
-                  msg.role === "user" ? "justify-start" : "justify-end"
-                }`}
-              >
+            ) : (
+              messages.map((msg, i) => (
                 <div
-                  className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-4 py-3.5 text-sm leading-relaxed shadow-md ${
+                  key={i}
+                  className={`flex flex-col max-w-[88%] rounded-2xl p-4 text-sm leading-relaxed ${
                     msg.role === "user"
-                      ? "bg-indigo-600 text-white rounded-tr-sm"
-                      : "bg-white/[0.06] border border-white/10 text-slate-100 rounded-tl-sm"
+                      ? "bg-cyan-600 text-white self-start mr-auto whitespace-pre-line"
+                      : "bg-slate-800/95 text-slate-100 border border-slate-700 self-end ml-auto space-y-1"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
-                  {msg.role === "assistant" && (
-                    <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-end gap-4">
-                      <button
-                        onClick={() => speakText(msg.content)}
-                        className="text-[11px] text-slate-400 hover:text-cyan-300 transition"
-                      >
-                        🔊 استماع
-                      </button>
-                      <button
-                        onClick={() => copyText(msg.content, idx)}
-                        className="text-[11px] text-slate-400 hover:text-white transition"
-                      >
-                        {copiedIndex === idx ? "✅ تم النسخ" : "📋 نسخ الرد"}
-                      </button>
-                    </div>
+                  {msg.agentTitle && (
+                    <span className="text-[10px] opacity-75 mb-1.5 font-semibold block">
+                      {msg.role === "user"
+                        ? `أنت • ${msg.agentTitle}`
+                        : `Nexora • ${msg.agentTitle}`}
+                    </span>
                   )}
+                  {msg.role === "assistant"
+                    ? formatCleanResponse(msg.text)
+                    : msg.text}
                 </div>
-              </div>
-            ))}
-
-            {loading && (
-              <div className="flex justify-end">
-                <div className="bg-white/[0.06] border border-white/10 rounded-2xl px-4 py-3 text-xs text-indigo-300 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-indigo-400 animate-bounce" />
-                  <span>Nexora AI يكتب الرد...</span>
-                </div>
+              ))
+            )}
+            {isLoading && (
+              <div className="text-xs text-cyan-400 animate-pulse px-2">
+                جاري تجهيز الرد...
               </div>
             )}
-            <div ref={messagesEndRef} />
           </div>
-        )}
-      </main>
 
-      <div className="fixed bottom-0 inset-x-0 z-30 bg-gradient-to-t from-[#07090f] via-[#07090f]/95 to-transparent pt-6 pb-4 px-4">
-        <div className="max-w-3xl mx-auto">
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              sendMessage();
+              handleSend();
             }}
-            className="flex items-center gap-2 bg-white/[0.07] border border-white/15 focus-within:border-indigo-400/60 rounded-2xl p-2 backdrop-blur-xl shadow-2xl"
+            className="flex gap-2"
           >
-            <button
-              type="button"
-              onClick={toggleVoiceInput}
-              title="تحدث بالمايك"
-              className={`p-3 rounded-xl transition flex items-center justify-center shrink-0 ${
-                isListening
-                  ? "bg-rose-600 text-white animate-pulse shadow-lg shadow-rose-500/40"
-                  : "bg-white/10 hover:bg-white/20 text-slate-200"
-              }`}
-            >
-              {isListening ? "⏹️" : "🎙️"}
-            </button>
-
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isListening
-                  ? "جاري الاستماع لصوتك... تكلّم الآن"
-                  : "اكتب سؤالك هنا أو اضغط المايك للتحدث..."
-              }
-              className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none"
+              placeholder={selectedAgent.placeholder}
+              className="flex-1 bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none"
             />
-
             <button
               type="submit"
-              disabled={!input.trim() || loading}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 disabled:opacity-40 text-white font-bold text-sm transition shrink-0"
+              disabled={!input.trim() || isLoading}
+              className="bg-gradient-to-l from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-40 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm transition-all cursor-pointer"
             >
               إرسال
             </button>
           </form>
+        </section>
+      </main>
+
+      {/* نافذة الترقية إلى PRO */}
+      {showUpgradeModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl relative">
+            <button
+              onClick={() => setShowUpgradeModal(false)}
+              className="absolute top-4 left-4 text-slate-400 hover:text-white text-sm cursor-pointer"
+            >
+              ✕
+            </button>
+
+            <div className="text-center space-y-2">
+              <span className="inline-block text-3xl">👑</span>
+              <h3 className="text-xl font-extrabold text-white">
+                {upgradeReason === "limit"
+                  ? "انتهى رصيدك المجاني اليومي!"
+                  : "افتح جميع الوكلاء المتخصصين مع PRO"}
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {upgradeReason === "limit"
+                  ? "لقد استهلكت 5 رسائل مجانية. اشترك في باقة PRO للحصول على استخدام مفتوح وفتح جميع وكلاء الذكاء الاصطناعي."
+                  : "هذا الوكيل مخصص لمشتركي باقة Nexora PRO. قم بالترقية الآن للاستفادة من جميع أدوات التخطيط المالي والسوشال ميديا والسفر."}
+              </p>
+            </div>
+
+            <div className="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span className="font-bold text-amber-300 text-sm block">
+                    باقة Nexora PRO الشهرية
+                  </span>
+                  <span className="text-[10px] text-emerald-400">
+                    عرض الإطلاق لفترة محدودة
+                  </span>
+                </div>
+                <div className="text-left">
+                  <span className="text-xs text-slate-500 line-through ml-1.5">
+                    $12
+                  </span>
+                  <span className="text-2xl font-extrabold text-white">
+                    $7.99
+                  </span>
+                  <span className="text-xs text-slate-400"> / شهرياً</span>
+                </div>
+              </div>
+
+              <ul className="text-xs text-slate-300 space-y-2">
+                <li>✅ فتح جميع الوكلاء الـ 8 المتخصصين فوراً</li>
+                <li>✅ استخدام مفتوح (حتى 500 رسالة شهرياً)</li>
+                <li>✅ حفظ اشتراكك على جميع أجهزتك عبر حساب Google</li>
+                <li>✅ إلغاء الاشتراك في أي وقت بنقرة واحدة</li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              {!isSignedIn ? (
+                <SignInButton mode="modal">
+                  <button className="w-full bg-white hover:bg-slate-200 text-slate-950 font-extrabold py-3 rounded-xl text-sm transition-all cursor-pointer">
+                    سجّل الدخول عبر Google أولاً للمتابعة
+                  </button>
+                </SignInButton>
+              ) : (
+                <button
+                  onClick={handlePolarCheckout}
+                  className="w-full bg-gradient-to-l from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  اشترك الآن ($7.99) وافتح PRO لحسابك
+                </button>
+              )}
+              <p className="text-[11px] text-center text-slate-500">
+                دفع آمن ومشفّر عبر Polar • تفعيل فوري بعد الدفع
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
