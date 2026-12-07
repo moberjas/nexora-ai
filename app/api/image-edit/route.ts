@@ -21,8 +21,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-image",
+    // 1. استخدام Gemini 2.5 Flash المجاني لتحليل الصورة ودمج التعديل المطلوب في وصف دقيق
+    const visionResponse = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
       contents: [
         {
           role: "user",
@@ -34,41 +35,38 @@ export async function POST(req: NextRequest) {
               },
             },
             {
-              text: `Edit this image according to the following instruction while keeping the main subject natural and high quality: ${prompt}`,
+              text: `Analyze this image in detail (every object, pose, background, style, and composition), then apply this user edit instruction: "${prompt}". Write ONLY a single, vivid, detailed English image-generation prompt (max 60 words) describing the final edited/colored image. Do not include any intro, quotes, or explanations.`,
             },
           ],
         },
       ],
     });
 
-    const parts = response.candidates?.[0]?.content?.parts || [];
-    let editedImageBase64 = "";
-    let textReply = "";
+    const finalPrompt = (visionResponse.text || prompt).trim();
 
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        editedImageBase64 = `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
-      } else if (part.text) {
-        textReply += part.text;
-      }
+    // 2. توليد الصورة المعدّلة عبر Pollinations المجاني وتحويلها لـ Base64
+    const seed = Math.floor(Math.random() * 1000000);
+    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      finalPrompt
+    )}?width=1024&height=1024&nologo=true&seed=${seed}`;
+
+    const imgRes = await fetch(imageUrl);
+    if (!imgRes.ok) {
+      throw new Error("فشل توليد الصورة من الخادم المجاني، حاول مرة أخرى.");
     }
 
-    if (!editedImageBase64) {
-      return NextResponse.json({
-        reply:
-          textReply ||
-          "تم تحليل الصورة، لكن الموديل لم يُرجع صورة معدّلة. جرّب وصفاً أوضح للتعديل.",
-      });
-    }
+    const arrayBuffer = await imgRes.arrayBuffer();
+    const base64Result = Buffer.from(arrayBuffer).toString("base64");
+    const outputDataUrl = `data:image/jpeg;base64,${base64Result}`;
 
     return NextResponse.json({
-      image: editedImageBase64,
-      reply: textReply || "تم تعديل الصورة بنجاح ✨",
+      image: outputDataUrl,
+      reply: "تم تعديل الصورة بنجاح ✨",
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
-      { error: `تعذّر تعديل الصورة: ${msg}` },
+      { error: `تعذّر معالجة الصورة حالياً: ${msg}` },
       { status: 500 }
     );
   }
