@@ -21,9 +21,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. استخدام Gemini 2.5 Flash المجاني لتحليل الصورة ودمج التعديل المطلوب في وصف دقيق
     const visionResponse = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       contents: [
         {
           role: "user",
@@ -44,7 +43,6 @@ export async function POST(req: NextRequest) {
 
     const finalPrompt = (visionResponse.text || prompt).trim();
 
-    // 2. توليد الصورة المعدّلة عبر Pollinations المجاني وتحويلها لـ Base64
     const seed = Math.floor(Math.random() * 1000000);
     const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
       finalPrompt
