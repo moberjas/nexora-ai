@@ -18,6 +18,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!process.env.HF_TOKEN) {
+      return NextResponse.json(
+        { error: "يرجى إضافة مفتاح HF_TOKEN في إعدادات Vercel." },
+        { status: 500 }
+      );
+    }
+
     const { imageBase64, mimeType, prompt } = await req.json();
 
     if (!imageBase64 || !prompt) {
@@ -69,14 +76,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const seed = Math.floor(Math.random() * 999999);
-    const directImageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-      finalPrompt
-    )}?width=1024&height=1024&nologo=true&seed=${seed}&model=flux`;
+    const hfResponse = await fetch(
+      "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.HF_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ inputs: finalPrompt }),
+      }
+    );
+
+    if (!hfResponse.ok) {
+      const errText = await hfResponse.text();
+      throw new Error(`فشل توليد الصورة: ${errText}`);
+    }
+
+    const arrayBuffer = await hfResponse.arrayBuffer();
+    const base64Result = Buffer.from(arrayBuffer).toString("base64");
+    const outputDataUrl = `data:image/jpeg;base64,${base64Result}`;
 
     return NextResponse.json({
-      image: directImageUrl,
-      reply: `تم تجهيز الصورة المعدّلة بنجاح ✨\n(${finalPrompt})`,
+      image: outputDataUrl,
+      reply: "تم تعديل وتلوين الصورة بنجاح ✨",
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
