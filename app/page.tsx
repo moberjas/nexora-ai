@@ -1,11 +1,7 @@
 ﻿"use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import {
-  SignInButton,
-  UserButton,
-  useUser,
-} from "@clerk/nextjs";
+import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
 interface Message {
   role: "user" | "assistant";
@@ -14,28 +10,28 @@ interface Message {
 
 const QUICK_PROMPTS = [
   {
-    icon: "ðŸš€",
-    title: "Ø®Ø·Ø© ØªØ³ÙˆÙŠÙ‚ Ø³Ø±ÙŠØ¹Ø©",
-    desc: "Ø§ÙƒØªØ¨Ù„ÙŠ Ø®Ø·Ø© ØªØ³ÙˆÙŠÙ‚ÙŠØ© Ù„Ù…Ø´Ø±ÙˆØ¹ÙŠ Ø®Ù„Ø§Ù„ 7 Ø£ÙŠØ§Ù…",
-    prompt: "Ø§ÙƒØªØ¨Ù„ÙŠ Ø®Ø·Ø© ØªØ³ÙˆÙŠÙ‚ÙŠØ© Ø¹Ù…Ù„ÙŠØ© ÙˆÙ…Ø®ØªØµØ±Ø© Ù„Ù…Ø´Ø±ÙˆØ¹ Ù†Ø§Ø´Ø¦ Ø®Ù„Ø§Ù„ 7 Ø£ÙŠØ§Ù… Ù„Ø¬Ø°Ø¨ Ø£ÙˆÙ„ 100 Ø²Ø¨ÙˆÙ†.",
+    icon: "🚀",
+    title: "خطة تسويق سريعة",
+    desc: "اكتبلي خطة تسويقية لمشروعي خلال 7 أيام",
+    prompt: "اكتبلي خطة تسويقية عملية ومختصرة لمشروع ناشئ خلال 7 أيام لجذب أول 100 زبون.",
   },
   {
-    icon: "âœï¸",
-    title: "Ù…Ø­ØªÙˆÙ‰ ØªÙŠÙƒ ØªÙˆÙƒ ÙˆØ±ÙŠÙ„Ø²",
-    desc: "Ø£ÙÙƒØ§Ø± ÙÙŠØ¯ÙŠÙˆÙ‡Ø§Øª Ù‚ØµÙŠØ±Ø© ØªØ¬ÙŠØ¨ Ù…Ø´Ø§Ù‡Ø¯Ø§Øª Ø¹Ø§Ù„ÙŠØ©",
-    prompt: "Ø§Ø¹Ø·ÙŠÙ†ÙŠ 5 Ø£ÙÙƒØ§Ø± ÙÙŠØ¯ÙŠÙˆÙ‡Ø§Øª Ù‚ØµÙŠØ±Ø© (Reels / TikTok) Ù…Ø¹ Ù‡ÙˆÙƒ Ù‚ÙˆÙŠ ÙÙŠ Ø£ÙˆÙ„ 3 Ø«ÙˆØ§Ù†Ù.",
+    icon: "✍️",
+    title: "محتوى تيك توك وريلز",
+    desc: "أفكار فيديوهات قصيرة تجيب مشاهدات عالية",
+    prompt: "اعطيني 5 أفكار فيديوهات قصيرة (Reels / TikTok) مع هوك قوي في أول 3 ثوانٍ.",
   },
   {
-    icon: "ðŸ’»",
-    title: "Ø¨Ø±Ù…Ø¬Ø© ÙˆØ­Ù„ Ù…Ø´Ø§ÙƒÙ„",
-    desc: "Ø§ÙƒØªØ¨ ÙƒÙˆØ¯ Ù†Ø¸ÙŠÙ Ø£Ùˆ Ø§Ø´Ø±Ø­ Ø®Ø·Ø£ Ø¨Ø±Ù…Ø¬ÙŠ",
-    prompt: "Ø³Ø§Ø¹Ø¯Ù†ÙŠ ÙÙŠ ÙƒØªØ§Ø¨Ø© ÙƒÙˆØ¯ Ø§Ø­ØªØ±Ø§ÙÙŠ ÙˆØ§Ø´Ø±Ø­ Ù„ÙŠ Ø®Ø·ÙˆØ§ØªÙ‡ Ø¨Ø¨Ø³Ø§Ø·Ø©.",
+    icon: "💻",
+    title: "برمجة وحل مشاكل",
+    desc: "اكتب كود نظيف أو اشرح خطأ برمجي",
+    prompt: "ساعدني في كتابة كود احترافي واشرح لي خطواته ببساطة.",
   },
   {
-    icon: "ðŸŒ",
-    title: "ØªØ±Ø¬Ù…Ø© ÙˆØµÙŠØ§ØºØ© Ø§Ø­ØªØ±Ø§ÙÙŠØ©",
-    desc: "ØªØ±Ø¬Ù… Ø£Ùˆ Ø­Ø³Ù‘Ù† ØµÙŠØ§ØºØ© Ø¥ÙŠÙ…ÙŠÙ„ ÙˆØ±Ø³Ø§Ù„Ø© Ø±Ø³Ù…ÙŠØ©",
-    prompt: "Ø£Ø¹Ø¯ ØµÙŠØ§ØºØ© Ù‡Ø°Ø§ Ø§Ù„Ù†Øµ Ø¨Ø£Ø³Ù„ÙˆØ¨ Ø§Ø­ØªØ±Ø§ÙÙŠ ÙˆÙ…Ù‚Ù†Ø¹ Ø¨Ø§Ù„Ù„ØºØªÙŠÙ† Ø§Ù„Ø¹Ø±Ø¨ÙŠØ© ÙˆØ§Ù„Ø¥Ù†Ø¬Ù„ÙŠØ²ÙŠØ©:",
+    icon: "🌐",
+    title: "ترجمة وصياغة احترافية",
+    desc: "ترجم أو حسّن صياغة إيميل ورسالة رسمية",
+    prompt: "أعد صياغة هذا النص بأسلوب احترافي ومقنع باللغتين العربية والإنجليزية:",
   },
 ];
 
@@ -66,7 +62,7 @@ export default function Home() {
       (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Ù…ØªØµÙØ­Ùƒ Ø§Ù„Ø­Ø§Ù„ÙŠ Ù„Ø§ ÙŠØ¯Ø¹Ù… Ø§Ù„ÙƒØªØ§Ø¨Ø© Ø¨Ø§Ù„ØµÙˆØªØŒ Ø¬Ø±Ø¨ Chrome Ø£Ùˆ Edge Ø£Ùˆ Safari.");
+      alert("متصفحك الحالي لا يدعم الكتابة بالصوت، جرب Chrome أو Edge أو Safari.");
       return;
     }
 
@@ -129,7 +125,7 @@ export default function Home() {
         data.message ||
         data.text ||
         data.response ||
-        "Ø¹Ø°Ø±Ø§Ù‹ØŒ Ø­Ø¯Ø« Ø®Ø·Ø£ ÙÙŠ Ø§Ø³ØªÙ„Ø§Ù… Ø§Ù„Ø±Ø¯.";
+        "عذراً، حدث خطأ في استلام الرد.";
 
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
     } catch {
@@ -137,7 +133,7 @@ export default function Home() {
         ...prev,
         {
           role: "assistant",
-          content: "ØªØ¹Ø°Ù‘Ø± Ø§Ù„Ø§ØªØµØ§Ù„ Ø¨Ø§Ù„Ø®Ø§Ø¯Ù… Ø­Ø§Ù„ÙŠØ§Ù‹ØŒ ÙŠØ±Ø¬Ù‰ Ø§Ù„Ù…Ø­Ø§ÙˆÙ„Ø© Ù…Ø±Ø© Ø£Ø®Ø±Ù‰.",
+          content: "تعذّر الاتصال بالخادم حالياً، يرجى المحاولة مرة أخرى.",
         },
       ]);
     } finally {
@@ -184,23 +180,21 @@ export default function Home() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:brightness-110 transition shadow-lg shadow-purple-500/25"
             >
-              <span>âš¡ ØªØ±Ù‚ÙŠØ© Ù„Ù€ PRO</span>
+              <span>⚡ ترقية لـ PRO</span>
               <span className="bg-black/25 px-2 py-0.5 rounded-full text-[11px]">
-                $7.99/Ø´Ù‡Ø±ÙŠØ§Ù‹
+                $7.99/شهرياً
               </span>
             </a>
 
-            
+            {!user ? (
               <SignInButton mode="modal">
                 <button className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white/10 hover:bg-white/15 border border-white/15 transition">
-                  ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø¯Ø®ÙˆÙ„
+                  تسجيل الدخول
                 </button>
               </SignInButton>
-            
-
-            
+            ) : (
               <UserButton />
-            
+            )}
           </div>
         </div>
       </header>
@@ -210,21 +204,21 @@ export default function Home() {
           <div className="my-auto py-8 flex flex-col items-center text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-cyan-300 mb-5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Ø°ÙƒØ§Ø¡ Ø§ØµØ·Ù†Ø§Ø¹ÙŠ ÙØ§Ø¦Ù‚ Ø§Ù„Ø³Ø±Ø¹Ø© Ø¨Ø§Ù„Ù„Ù‡Ø¬Ø© Ø§Ù„Ø¹Ø±Ø¨ÙŠØ© ÙˆØ§Ù„Ø¥Ù†Ø¬Ù„ÙŠØ²ÙŠØ©</span>
+              <span>ذكاء اصطناعي فائق السرعة باللهجة العربية والإنجليزية</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-2xl mb-4">
-              Ø£Ù†Ø¬Ø² Ø£Ø¹Ù…Ø§Ù„Ùƒ Ø¨Ø°ÙƒØ§Ø¡ Ù…Ø¹{" "}
+              أنجز أعمالك بذكاء مع{" "}
               <span className="bg-gradient-to-l from-indigo-400 via-purple-400 to-cyan-300 bg-clip-text text-transparent">
                 Nexora AI
               </span>
             </h1>
 
             <p className="text-slate-400 text-sm sm:text-base max-w-xl mb-8 leading-relaxed">
-              Ø§ÙƒØªØ¨ Ø³Ø¤Ø§Ù„Ùƒ Ø£Ùˆ Ø§Ø¶ØºØ· Ø¹Ù„Ù‰ Ø²Ø± Ø§Ù„Ù…Ø§ÙŠÙƒ ÙˆØªØ­Ø¯Ø« Ø¨ØµÙˆØªÙƒ Ù…Ø¨Ø§Ø´Ø±Ø©. Ø§Ø­ØµÙ„ Ø¹Ù„Ù‰ Ù‚ÙˆØ©
-              Ø§Ù„Ø°ÙƒØ§Ø¡ Ø§Ù„Ø§ØµØ·Ù†Ø§Ø¹ÙŠ Ø§Ù„ÙƒØ§Ù…Ù„Ø© Ø¨Ø³Ø¹Ø±{" "}
-              <span className="text-white font-bold">$7.99 ÙÙ‚Ø·</span> Ø¨Ø¯Ù„Ø§Ù‹ Ù…Ù†
-              $20 Ø´Ù‡Ø±ÙŠØ§Ù‹.
+              اكتب سؤالك أو اضغط على زر المايك وتحدث بصوتك مباشرة. احصل على قوة
+              الذكاء الاصطناعي الكاملة بسعر{" "}
+              <span className="text-white font-bold">$7.99 فقط</span> بدلاً من
+              $20 شهرياً.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full max-w-3xl text-right mb-8">
@@ -250,10 +244,10 @@ export default function Home() {
             <div className="w-full max-w-3xl p-4 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-purple-950/50 to-slate-900/60 border border-indigo-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-right">
                 <p className="text-sm font-bold text-white">
-                  ðŸ’Ž Ø¨Ø§Ù‚Ø© Nexora PRO Ø§Ù„Ù…ÙØªÙˆØ­Ø© â€” ÙˆÙÙ‘Ø± Ø£ÙƒØ«Ø± Ù…Ù† 60%
+                  💎 باقة Nexora PRO المفتوحة — وفّر أكثر من 60%
                 </p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Ø±Ø³Ø§Ø¦Ù„ ØºÙŠØ± Ù…Ø­Ø¯ÙˆØ¯Ø© â€¢ ØªØ­Ø¯Ø« Ø¨Ø§Ù„Ù…Ø§ÙŠÙƒ â€¢ Ø£ÙˆÙ„ÙˆÙŠØ© Ø§Ù„Ø±Ø¯ Ø§Ù„ÙÙˆØ±ÙŠ
+                  رسائل غير محدودة • تحدث بالمايك • أولوية الرد الفوري
                 </p>
               </div>
               <a
@@ -262,7 +256,7 @@ export default function Home() {
                 rel="noopener noreferrer"
                 className="shrink-0 px-5 py-2.5 rounded-xl bg-white text-slate-950 font-extrabold text-xs sm:text-sm hover:bg-indigo-100 transition"
               >
-                Ø§Ø´ØªØ±Ùƒ Ø§Ù„Ø¢Ù† ($7.99) â†
+                اشترك الآن ($7.99) ←
               </a>
             </div>
           </div>
@@ -289,13 +283,13 @@ export default function Home() {
                         onClick={() => speakText(msg.content)}
                         className="text-[11px] text-slate-400 hover:text-cyan-300 transition"
                       >
-                        ðŸ”Š Ø§Ø³ØªÙ…Ø§Ø¹
+                        🔊 استماع
                       </button>
                       <button
                         onClick={() => copyText(msg.content, idx)}
                         className="text-[11px] text-slate-400 hover:text-white transition"
                       >
-                        {copiedIndex === idx ? "âœ… ØªÙ… Ø§Ù„Ù†Ø³Ø®" : "ðŸ“‹ Ù†Ø³Ø® Ø§Ù„Ø±Ø¯"}
+                        {copiedIndex === idx ? "✅ تم النسخ" : "📋 نسخ الرد"}
                       </button>
                     </div>
                   )}
@@ -307,7 +301,7 @@ export default function Home() {
               <div className="flex justify-end">
                 <div className="bg-white/[0.06] border border-white/10 rounded-2xl px-4 py-3 text-xs text-indigo-300 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-indigo-400 animate-bounce" />
-                  <span>Nexora AI ÙŠÙƒØªØ¨ Ø§Ù„Ø±Ø¯...</span>
+                  <span>Nexora AI يكتب الرد...</span>
                 </div>
               </div>
             )}
@@ -328,14 +322,14 @@ export default function Home() {
             <button
               type="button"
               onClick={toggleVoiceInput}
-              title="ØªØ­Ø¯Ø« Ø¨Ø§Ù„Ù…Ø§ÙŠÙƒ"
+              title="تحدث بالمايك"
               className={`p-3 rounded-xl transition flex items-center justify-center shrink-0 ${
                 isListening
                   ? "bg-rose-600 text-white animate-pulse shadow-lg shadow-rose-500/40"
                   : "bg-white/10 hover:bg-white/20 text-slate-200"
               }`}
             >
-              {isListening ? "â¹ï¸" : "ðŸŽ™ï¸"}
+              {isListening ? "⏹️" : "🎙️"}
             </button>
 
             <input
@@ -344,8 +338,8 @@ export default function Home() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isListening
-                  ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø§Ø³ØªÙ…Ø§Ø¹ Ù„ØµÙˆØªÙƒ... ØªÙƒÙ„Ù‘Ù… Ø§Ù„Ø¢Ù†"
-                  : "Ø§ÙƒØªØ¨ Ø³Ø¤Ø§Ù„Ùƒ Ù‡Ù†Ø§ Ø£Ùˆ Ø§Ø¶ØºØ· Ø§Ù„Ù…Ø§ÙŠÙƒ Ù„Ù„ØªØ­Ø¯Ø«..."
+                  ? "جاري الاستماع لصوتك... تكلّم الآن"
+                  : "اكتب سؤالك هنا أو اضغط المايك للتحدث..."
               }
               className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none"
             />
@@ -355,7 +349,7 @@ export default function Home() {
               disabled={!input.trim() || loading}
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 disabled:opacity-40 text-white font-bold text-sm transition shrink-0"
             >
-              Ø¥Ø±Ø³Ø§Ù„
+              إرسال
             </button>
           </form>
         </div>
