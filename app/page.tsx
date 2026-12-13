@@ -53,7 +53,8 @@ export default function Home() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const baseCheckoutUrl =
-    "https://buy.polar.sh/polar_cl_eeA8DtXamRC2bV6QUUDauOoXdBV1ufGMGTbV3UqI6O";
+    process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL ||
+    "https://buy.polar.sh/polar_cl_cvCzGslngioczCDnJiLkUEp9DKgREH3t32ixQ2MK6ZT";
   const checkoutUrl = user
     ? `${baseCheckoutUrl}?customer_email=${encodeURIComponent(
         user.primaryEmailAddress?.emailAddress || ""
