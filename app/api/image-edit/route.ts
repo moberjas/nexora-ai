@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
                   },
                 },
                 {
-                  text: `Look closely at this image. Describe every element, character, pose, and background, and apply this exact user modification: "${prompt}". Output ONLY a clean, vivid English image prompt under 45 words, no quotes or extra text.`,
+                  text: `Look closely at this image. Describe the exact subject, character, pose, and scene, and apply this user instruction: "${prompt}". If the image is black-and-white line art and the user asks to color it, describe a FULLY COLORED, vibrant, richly shaded 2D/3D digital illustration with bright colors for every element and background (never black and white or uncolored sketch). Output ONLY a vivid English image prompt under 50 words, no quotes.`,
                 },
               ],
             },

@@ -48,6 +48,10 @@ export default function Home() {
     base64: string;
     mimeType: string;
   } | null>(null);
+  const [lastUploadedImage, setLastUploadedImage] = useState<{
+    base64: string;
+    mimeType: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -95,11 +99,13 @@ export default function Home() {
 
         const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
         const base64 = compressedDataUrl.split(",")[1];
-        setSelectedImage({
+        const imgPayload = {
           preview: compressedDataUrl,
           base64,
           mimeType: "image/jpeg",
-        });
+        };
+        setSelectedImage(imgPayload);
+        setLastUploadedImage({ base64, mimeType: "image/jpeg" });
       };
       img.src = reader.result as string;
     };
@@ -147,11 +153,41 @@ export default function Home() {
     window.speechSynthesis.speak(utterance);
   };
 
+  const isFollowUpImageEdit = (text: string) => {
+    if (!lastUploadedImage) return false;
+    const keywords = [
+      "لون",
+      "لوّن",
+      "تلوين",
+      "الصورة",
+      "الصوره",
+      "عدل",
+      "عدّل",
+      "خلفية",
+      "الخلفيه",
+      "اضاءة",
+      "إضاءة",
+      "ارسم",
+      "حولها",
+      "حول",
+      "color",
+      "edit",
+      "background",
+    ];
+    return keywords.some((kw) => text.toLowerCase().includes(kw));
+  };
+
   const sendMessage = async (customText?: string) => {
     const textToSend = (customText ?? input).trim();
     if ((!textToSend && !selectedImage) || loading) return;
 
     const currentImage = selectedImage;
+    const targetImageData = currentImage
+      ? { base64: currentImage.base64, mimeType: currentImage.mimeType }
+      : isFollowUpImageEdit(textToSend)
+      ? lastUploadedImage
+      : null;
+
     const promptForUser =
       textToSend || "حسّن جودة هذه الصورة وأضف لها إضاءة وألواناً احترافية";
 
@@ -169,13 +205,13 @@ export default function Home() {
     setLoading(true);
 
     try {
-      if (currentImage) {
+      if (targetImageData) {
         const res = await fetch("/api/image-edit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            imageBase64: currentImage.base64,
-            mimeType: currentImage.mimeType,
+            imageBase64: targetImageData.base64,
+            mimeType: targetImageData.mimeType,
             prompt: promptForUser,
           }),
         });
