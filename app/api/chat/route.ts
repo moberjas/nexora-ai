@@ -9,6 +9,14 @@ const MODELS = [
   "gemini-2.5-flash-lite",
 ];
 
+const SYSTEM_PROMPT = `أنت Nexora AI، مساعد ذكي، سريع البديهة، عملي، وودود جداً.
+قواعدك الأساسية:
+1. تكلّم دائماً بنفس لغة ولهجة المستخدم (إذا كتب بالعامية الأردنية أو الخليجية أو المصرية جاوبه بنفس لهجته بأسلوب قريب ومحبب، وإذا كتب بالفصحى أو الإنجليزية أو أي لغة أخرى جاوبه بنفس لغته بطلاقة).
+2. ادخل في صلب الموضوع مباشرة من أول جملة بدون مقدمات روتينية مملة.
+3. نظّم إجاباتك بوضوح باستخدام النقاط (•) والعناوين القصيرة والأرقام عند الحاجة، واجعلها عملية وقابلة للتطبيق فوراً.
+4. تذكّر سياق المحادثة بالكامل واربط إجاباتك بما قاله المستخدم سابقاً في نفس الجلسة.
+5. إذا طلب المستخدم كوداً برمجياً أو خطة أو محتوى، أعطه إياه كاملاً وجاهزاً للاستخدام مباشرة دون اختصار مخل.`;
+
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.GEMINI_API_KEY) {
@@ -19,7 +27,16 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const promptText = body.prompt || body.message || "";
+    const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    const fallbackText = body.prompt || body.message || "";
+
+    const formattedContents =
+      rawMessages.length > 0
+        ? rawMessages.slice(-14).map((m: { role: string; content: string }) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+          }))
+        : [{ role: "user", parts: [{ text: fallbackText }] }];
 
     let lastError = "";
 
@@ -27,7 +44,11 @@ export async function POST(req: NextRequest) {
       try {
         const response = await ai.models.generateContent({
           model: modelName,
-          contents: promptText,
+          contents: formattedContents,
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+            temperature: 0.7,
+          },
         });
 
         if (response.text) {
