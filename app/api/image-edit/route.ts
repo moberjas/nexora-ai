@@ -9,23 +9,13 @@ const VISION_MODELS = [
   "gemini-2.5-flash-lite",
 ];
 
-const HF_IMAGE_ENDPOINTS = [
-  {
-    url: "https://router.huggingface.co/fal-ai/fal-ai/flux/schnell",
-    body: (prompt: string) => ({ prompt }),
-  },
-  {
-    url: "https://router.huggingface.co/wavespeed/api/v3/bytedance/seedream-v3",
-    body: (prompt: string) => ({ prompt }),
-  },
-  {
-    url: "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",
-    body: (prompt: string) => ({ inputs: prompt }),
-  },
-  {
-    url: "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-dev",
-    body: (prompt: string) => ({ inputs: prompt }),
-  },
+const CANDIDATE_TARGETS = [
+  { provider: "nebius", model: "black-forest-labs/FLUX.1-schnell" },
+  { provider: "together", model: "black-forest-labs/FLUX.1-schnell" },
+  { provider: "nscale", model: "black-forest-labs/FLUX.1-schnell" },
+  { provider: "nscale", model: "stabilityai/stable-diffusion-xl-base-1.0" },
+  { provider: "fal-ai", model: "fal-ai/flux/schnell" },
+  { provider: "replicate", model: "black-forest-labs/flux-schnell" },
 ];
 
 export async function POST(req: NextRequest) {
@@ -97,21 +87,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let lastImageError = "";
+    const errors: string[] = [];
 
-    for (const endpoint of HF_IMAGE_ENDPOINTS) {
+    for (const target of CANDIDATE_TARGETS) {
       try {
-        const hfResponse = await fetch(endpoint.url, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${process.env.HF_TOKEN}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(endpoint.body(finalPrompt)),
-        });
+        const url = `https://router.huggingface.co/${target.provider}/models/${target.model}`;
+        const bodyPayload =
+          target.provider === "fal-ai"
+            ? { prompt: finalPrompt }
+            : { inputs: finalPrompt };
+
+        const hfResponse = await fetch(
+          target.provider === "fal-ai"
+            ? `https://router.huggingface.co/fal-ai/${target.model}`
+            : url,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${process.env.HF_TOKEN}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(bodyPayload),
+          }
+        );
 
         if (!hfResponse.ok) {
-          lastImageError = await hfResponse.text();
+          const errTxt = await hfResponse.text();
+          errors.push(`${target.provider}: ${errTxt.slice(0, 90)}`);
           continue;
         }
 
@@ -131,7 +133,6 @@ export async function POST(req: NextRequest) {
               reply: "تم تعديل وتلوين الصورة بنجاح ✨",
             });
           }
-          lastImageError = JSON.stringify(jsonRes);
           continue;
         }
 
@@ -144,13 +145,15 @@ export async function POST(req: NextRequest) {
           reply: "تم تعديل وتلوين الصورة بنجاح ✨",
         });
       } catch (err: unknown) {
-        lastImageError = err instanceof Error ? err.message : String(err);
+        errors.push(
+          `${target.provider}: ${err instanceof Error ? err.message : String(err)}`
+        );
         continue;
       }
     }
 
     return NextResponse.json(
-      { error: `تعذّر توليد الصورة من المزوّدين: ${lastImageError}` },
+      { error: `تفاصيل المزوّدين: ${errors.join(" | ")}` },
       { status: 500 }
     );
   } catch (err: unknown) {
