@@ -9,6 +9,25 @@ const VISION_MODELS = [
   "gemini-2.5-flash-lite",
 ];
 
+const HF_IMAGE_ENDPOINTS = [
+  {
+    url: "https://router.huggingface.co/fal-ai/fal-ai/flux/schnell",
+    body: (prompt: string) => ({ prompt }),
+  },
+  {
+    url: "https://router.huggingface.co/wavespeed/api/v3/bytedance/seedream-v3",
+    body: (prompt: string) => ({ prompt }),
+  },
+  {
+    url: "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",
+    body: (prompt: string) => ({ inputs: prompt }),
+  },
+  {
+    url: "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-dev",
+    body: (prompt: string) => ({ inputs: prompt }),
+  },
+];
+
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.GEMINI_API_KEY) {
@@ -35,7 +54,7 @@ export async function POST(req: NextRequest) {
     }
 
     let finalPrompt = "";
-    let lastError = "";
+    let lastVisionError = "";
 
     for (const modelName of VISION_MODELS) {
       try {
@@ -64,43 +83,76 @@ export async function POST(req: NextRequest) {
           break;
         }
       } catch (err: unknown) {
-        lastError = err instanceof Error ? err.message : String(err);
+        lastVisionError = err instanceof Error ? err.message : String(err);
         continue;
       }
     }
 
     if (!finalPrompt) {
       return NextResponse.json(
-        { error: `الخوادم مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ. (${lastError})` },
+        {
+          error: `الخوادم مزدحمة حالياً، حاول مرة أخرى بعد ثوانٍ. (${lastVisionError})`,
+        },
         { status: 503 }
       );
     }
 
-    const hfResponse = await fetch(
-      "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.HF_TOKEN}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ inputs: finalPrompt }),
-      }
-    );
+    let lastImageError = "";
 
-    if (!hfResponse.ok) {
-      const errText = await hfResponse.text();
-      throw new Error(`فشل توليد الصورة: ${errText}`);
+    for (const endpoint of HF_IMAGE_ENDPOINTS) {
+      try {
+        const hfResponse = await fetch(endpoint.url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.HF_TOKEN}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(endpoint.body(finalPrompt)),
+        });
+
+        if (!hfResponse.ok) {
+          lastImageError = await hfResponse.text();
+          continue;
+        }
+
+        const contentType = hfResponse.headers.get("content-type") || "";
+
+        if (contentType.includes("application/json")) {
+          const jsonRes = await hfResponse.json();
+          const imageUrl =
+            jsonRes?.images?.[0]?.url ||
+            jsonRes?.data?.outputs?.[0] ||
+            jsonRes?.output?.[0] ||
+            jsonRes?.url;
+
+          if (imageUrl) {
+            return NextResponse.json({
+              image: imageUrl,
+              reply: "تم تعديل وتلوين الصورة بنجاح ✨",
+            });
+          }
+          lastImageError = JSON.stringify(jsonRes);
+          continue;
+        }
+
+        const arrayBuffer = await hfResponse.arrayBuffer();
+        const base64Result = Buffer.from(arrayBuffer).toString("base64");
+        const outputDataUrl = `data:image/jpeg;base64,${base64Result}`;
+
+        return NextResponse.json({
+          image: outputDataUrl,
+          reply: "تم تعديل وتلوين الصورة بنجاح ✨",
+        });
+      } catch (err: unknown) {
+        lastImageError = err instanceof Error ? err.message : String(err);
+        continue;
+      }
     }
 
-    const arrayBuffer = await hfResponse.arrayBuffer();
-    const base64Result = Buffer.from(arrayBuffer).toString("base64");
-    const outputDataUrl = `data:image/jpeg;base64,${base64Result}`;
-
-    return NextResponse.json({
-      image: outputDataUrl,
-      reply: "تم تعديل وتلوين الصورة بنجاح ✨",
-    });
+    return NextResponse.json(
+      { error: `تعذّر توليد الصورة من المزوّدين: ${lastImageError}` },
+      { status: 500 }
+    );
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
