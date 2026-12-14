@@ -1,5 +1,6 @@
 ﻿import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,8 +12,8 @@ export const metadata: Metadata = {
     title: "Nexora AI",
   },
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: "/icon",
+    apple: "/icon",
   },
 };
 
@@ -34,6 +35,15 @@ export default function RootLayout({
       <html lang="ar">
         <body className="bg-[#07090f] text-slate-100 antialiased">
           {children}
+          <Script id="register-sw" strategy="afterInteractive">
+            {`
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js');
+                });
+              }
+            `}
+          </Script>
         </body>
       </html>
     </ClerkProvider>
