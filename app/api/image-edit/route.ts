@@ -1,5 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { getUsage, isAllowed, recordUse } from "../../lib/plan";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -16,6 +18,15 @@ const CF_MODELS = [
 
 export async function POST(req: NextRequest) {
   try {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ code: "AUTH", error: "" }, { status: 401 });
+    }
+    const usage = await getUsage(userId);
+    if (!isAllowed(usage, "image")) {
+      return NextResponse.json({ code: "LIMIT", error: "" }, { status: 429 });
+    }
+
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json(
         { error: "مفتاح GEMINI_API_KEY غير موجود." },
@@ -116,6 +127,7 @@ export async function POST(req: NextRequest) {
           const jsonRes = await cfResponse.json();
           const b64 = jsonRes?.result?.image;
           if (b64) {
+            await recordUse(userId, usage, "image").catch(() => {});
             return NextResponse.json({
               image: `data:image/jpeg;base64,${b64}`,
               reply: "تم تعديل وتلوين الصورة بنجاح ✨",
@@ -128,6 +140,7 @@ export async function POST(req: NextRequest) {
         const arrayBuffer = await cfResponse.arrayBuffer();
         const base64Result = Buffer.from(arrayBuffer).toString("base64");
 
+        await recordUse(userId, usage, "image").catch(() => {});
         return NextResponse.json({
           image: `data:image/png;base64,${base64Result}`,
           reply: "تم تعديل وتلوين الصورة بنجاح ✨",

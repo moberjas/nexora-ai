@@ -1,7 +1,7 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
+import { SignInButton, UserButton, useUser, useClerk } from "@clerk/nextjs";
 
 interface Message {
   role: "user" | "assistant";
@@ -33,6 +33,9 @@ interface LanguageConfig {
   copiedBtn: string;
   loadingText: string;
   defaultImagePrompt: string;
+  signInRequired: string;
+  limitReached: string;
+  usageLeft: string;
 }
 
 const LANGUAGES: Record<LangCode, LanguageConfig> = {
@@ -58,6 +61,9 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ تم النسخ",
     loadingText: "جاري التفكير...",
     defaultImagePrompt: "لونها بألوان زاهية واحترافية",
+    signInRequired: "سجّل دخولك أولاً عشان تقدر تستخدم Nexora AI 👆",
+    limitReached: "وصلت للحد اليومي المجاني. رقّي لـ PRO عشان تكمل بدون حدود ⚡",
+    usageLeft: "باقي اليوم",
   },
   en: {
     code: "en",
@@ -81,6 +87,9 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ Copied",
     loadingText: "Thinking...",
     defaultImagePrompt: "Colorize it with vibrant professional colors",
+    signInRequired: "Please sign in first to use Nexora AI 👆",
+    limitReached: "You've reached today's free limit. Upgrade to PRO to keep going ⚡",
+    usageLeft: "Left today",
   },
   fr: {
     code: "fr",
@@ -104,6 +113,9 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ Copié",
     loadingText: "Réflexion...",
     defaultImagePrompt: "Colorise cette image avec des couleurs vives",
+    signInRequired: "Connectez-vous d'abord pour utiliser Nexora AI 👆",
+    limitReached: "Limite gratuite du jour atteinte. Passez à PRO pour continuer ⚡",
+    usageLeft: "Restant aujourd'hui",
   },
   es: {
     code: "es",
@@ -127,6 +139,9 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ Copiado",
     loadingText: "Pensando...",
     defaultImagePrompt: "Coloréala con colores vibrantes",
+    signInRequired: "Inicia sesión primero para usar Nexora AI 👆",
+    limitReached: "Alcanzaste el límite gratuito de hoy. Pasa a PRO para continuar ⚡",
+    usageLeft: "Restantes hoy",
   },
   tr: {
     code: "tr",
@@ -150,6 +165,9 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ Kopyalandı",
     loadingText: "Düşünüyor...",
     defaultImagePrompt: "Canlı renklerle renklendir",
+    signInRequired: "Nexora AI'yı kullanmak için önce giriş yapın 👆",
+    limitReached: "Bugünkü ücretsiz limite ulaştınız. Devam etmek için PRO'ya geçin ⚡",
+    usageLeft: "Bugün kalan",
   },
   de: {
     code: "de",
@@ -173,11 +191,15 @@ const LANGUAGES: Record<LangCode, LanguageConfig> = {
     copiedBtn: "✅ Kopiert",
     loadingText: "Denkt nach...",
     defaultImagePrompt: "Koloriere es mit lebendigen Farben",
+    signInRequired: "Bitte melde dich zuerst an, um Nexora AI zu nutzen 👆",
+    limitReached: "Das kostenlose Tageslimit ist erreicht. Wechsle zu PRO, um weiterzumachen ⚡",
+    usageLeft: "Heute übrig",
   },
 };
 
 export default function Home() {
   const { user } = useUser();
+  const { openSignIn } = useClerk();
   const [lang, setLang] = useState<LangCode>("ar");
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -194,6 +216,12 @@ export default function Home() {
     mimeType: string;
   } | null>(null);
 
+  const [usage, setUsage] = useState<{
+    plan: "free" | "pro";
+    chat: { used: number; limit: number };
+    image: { used: number; limit: number };
+  } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -207,6 +235,21 @@ export default function Home() {
         user.primaryEmailAddress?.emailAddress || ""
       )}&reference_id=${user.id}`
     : baseCheckoutUrl;
+
+  const refreshUsage = async () => {
+    try {
+      const res = await fetch("/api/usage");
+      if (res.ok) setUsage(await res.json());
+    } catch {
+      /* ignore */
+    }
+  };
+
+  useEffect(() => {
+    if (user?.id) refreshUsage();
+    else setUsage(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -329,6 +372,15 @@ export default function Home() {
     const textToSend = (customText ?? input).trim();
     if ((!textToSend && !selectedImage) || loading) return;
 
+    if (!user) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: `🔒 ${t.signInRequired}` },
+      ]);
+      openSignIn();
+      return;
+    }
+
     const currentImage = selectedImage;
     const targetImageData = currentImage
       ? { base64: currentImage.base64, mimeType: currentImage.mimeType }
@@ -367,7 +419,16 @@ export default function Home() {
         if (data.error) {
           setMessages((prev) => [
             ...prev,
-            { role: "assistant", content: `⚠️ ${data.error}` },
+            {
+              role: "assistant",
+              content: `⚠️ ${
+                data.code === "LIMIT"
+                  ? t.limitReached
+                  : data.code === "AUTH"
+                  ? t.signInRequired
+                  : data.error
+              }`,
+            },
           ]);
         } else {
           setMessages((prev) => [
@@ -392,7 +453,11 @@ export default function Home() {
 
         const data = await res.json();
         const reply =
-          data.reply || data.message || data.text || "Error receiving reply.";
+          data.code === "LIMIT"
+            ? `⚠️ ${t.limitReached}`
+            : data.code === "AUTH"
+            ? `🔒 ${t.signInRequired}`
+            : data.reply || data.message || data.text || "Error receiving reply.";
 
         setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
       }
@@ -406,6 +471,7 @@ export default function Home() {
       ]);
     } finally {
       setLoading(false);
+      refreshUsage();
     }
   };
 
@@ -589,6 +655,17 @@ export default function Home() {
                 ✕
               </button>
             </div>
+          )}
+
+          {user && usage && (
+            <p className="mb-2 text-center text-[11px] text-slate-400">
+              {usage.plan === "pro"
+                ? "⚡ PRO"
+                : `${t.usageLeft}: 💬 ${Math.max(
+                    usage.chat.limit - usage.chat.used,
+                    0
+                  )} · 🖼️ ${Math.max(usage.image.limit - usage.image.used, 0)}`}
+            </p>
           )}
 
           <form

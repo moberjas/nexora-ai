@@ -1,33 +1,26 @@
-﻿import { GoogleGenAI } from "@google/genai";
-import { NextRequest, NextResponse } from "next/server";
+import { Webhooks } from "@polar-sh/nextjs";
+import { resolveUserId, setPlan } from "../../../lib/plan";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+export const POST = Webhooks({
+  webhookSecret: process.env.POLAR_WEBHOOK_SECRET!,
 
-export async function POST(req: NextRequest) {
-  try {
-    if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json(
-        { reply: "⚠️ مفتاح GEMINI_API_KEY غير موجود في إعدادات Vercel." },
-        { status: 500 }
-      );
+  // الاشتراك صار فعّال (دفع ناجح) → فعّل PRO
+  onSubscriptionActive: async (payload) => {
+    const userId = await resolveUserId(payload.data);
+    if (!userId) {
+      console.error("Polar: no user found for subscription", payload.data.id);
+      return;
     }
+    await setPlan(userId, "pro", payload.data.id);
+  },
 
-    const body = await req.json();
-    const promptText = body.prompt || body.message || "";
-
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: promptText,
-    });
-
-    return NextResponse.json({
-      reply: response.text || "عذراً، لم أتمكن من توليد رد حالياً.",
-    });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { reply: `⚠️ حدث خطأ أثناء المعالجة: ${msg}` },
-      { status: 500 }
-    );
-  }
-}
+  // الاشتراك انتهى فعلياً (إلغاء + انتهت المدة، أو فشل الدفع) → رجّعه مجاني
+  onSubscriptionRevoked: async (payload) => {
+    const userId = await resolveUserId(payload.data);
+    if (!userId) {
+      console.error("Polar: no user found for revoked sub", payload.data.id);
+      return;
+    }
+    await setPlan(userId, "free");
+  },
+});

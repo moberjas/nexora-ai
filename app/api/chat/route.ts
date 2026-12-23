@@ -1,5 +1,7 @@
-﻿import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { getUsage, isAllowed, recordUse } from "../../lib/plan";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -19,6 +21,15 @@ const SYSTEM_PROMPT = `أنت Nexora AI، مساعد ذكي، سريع البد�
 
 export async function POST(req: NextRequest) {
   try {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ code: "AUTH", reply: "" }, { status: 401 });
+    }
+    const usage = await getUsage(userId);
+    if (!isAllowed(usage, "chat")) {
+      return NextResponse.json({ code: "LIMIT", reply: "" }, { status: 429 });
+    }
+
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json(
         { reply: "⚠️ مفتاح GEMINI_API_KEY غير موجود في إعدادات Vercel." },
@@ -52,6 +63,7 @@ export async function POST(req: NextRequest) {
         });
 
         if (response.text) {
+          await recordUse(userId, usage, "chat").catch(() => {});
           return NextResponse.json({ reply: response.text });
         }
       } catch (err: unknown) {
